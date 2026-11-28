@@ -57,7 +57,11 @@ test.group('New-device login security', (group) => {
     const alertText = String(fakeMailer.messages.sent()[1].nodeMailerMessage.text)
     const revokeUrl = new URL(alertText.match(/https?:\/\/\S+/)?.[0] ?? '')
     await page.goto(`${revokeUrl.pathname}${revokeUrl.search}`)
-    assert.include(await page.locator('body').innerText(), 'To nie Twoje logowanie?')
+    const revokeText = await page.locator('body').innerText()
+    assert.include(revokeText, 'To nie Twoje logowanie?')
+    assert.notInclude(revokeText, '@svg(')
+    assert.notInclude(revokeText, '@link(')
+    assert.equal(await page.getByRole('link', { name: 'Zresetuj hasło' }).count(), 1)
     await Promise.all([
       page.waitForURL('**/login'),
       page.getByRole('button', { name: 'Unieważnij tę sesję' }).click(),

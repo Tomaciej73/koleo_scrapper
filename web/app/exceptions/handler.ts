@@ -1,5 +1,6 @@
 import app from '@adonisjs/core/services/app'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
+import { errors as authErrors } from '@adonisjs/auth'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
 
 export default class HttpExceptionHandler extends ExceptionHandler {
@@ -34,6 +35,15 @@ export default class HttpExceptionHandler extends ExceptionHandler {
    * response to the client
    */
   async handle(error: unknown, ctx: HttpContext) {
+    if (error instanceof authErrors.E_UNAUTHORIZED_ACCESS) {
+      return super.handle(
+        new authErrors.E_UNAUTHORIZED_ACCESS('Zaloguj się, aby kontynuować.', {
+          guardDriverName: error.guardDriverName,
+          redirectTo: error.redirectTo,
+        }),
+        ctx
+      )
+    }
     return super.handle(error, ctx)
   }
 

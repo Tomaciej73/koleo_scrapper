@@ -15,6 +15,13 @@ test.group('Password reset and browser security', (group) => {
     return () => mail.restore()
   })
 
+  test('shows a Polish notice for a protected page without a session', async ({ client }) => {
+    const response = await client.get('/dashboard').redirects(0)
+    response.assertStatus(302)
+    response.assertHeader('location', '/login')
+    response.assertFlashMessage('error', 'Zaloguj się, aby kontynuować.')
+  })
+
   test('uses a single-use reset token and invalidates existing sessions', async ({
     client,
     assert,

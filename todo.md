@@ -228,3 +228,16 @@ Ostatnia aktualizacja: 2026-11-28
 - [x] Wszystkie chronione odpowiedzi mają zakaz przechowywania w cache; przy powrocie z historii przeglądarki prywatna strona jest ukrywana i ponownie ładowana. Test po wylogowaniu potwierdza brak podglądu konta.
 - [x] Lokalnie przeszły 102/102 testy offline i przeglądarkowe, lint, typecheck, build oraz `docker compose --env-file .env_conf config --quiet` przez WSL; test dwóch sesji przeszedł także z `SESSION_DRIVER=database`.
 - [ ] Po wdrożeniu migracji i nowego obrazu sprawdzić dwie realne przeglądarki, kopiowanie kodów i przycisk Wstecz po wylogowaniu. Nie testowano aktualnej bazy ani przeglądarki na VPS.
+
+## Widok unieważnienia sesji i CSP za Nginx (2026-11-28)
+
+- [x] Poprawiono dyrektywy Edge `@svg` i `@link` wyświetlane dosłownie na stronie „To nie Twoje logowanie?”; dodano test przeglądarkowy wykrywający nawrót błędu.
+- [x] Sprawdzono publiczny nagłówek strony: CSP wysyła AdonisJS, a nie Nginx. Gotowy blok Nginx przekazano użytkownikowi osobno, bez wyłączania CSP.
+- [x] Po poprawce przeszły lint, typecheck, build i 102/102 testy aplikacji.
+- [ ] Po wdrożeniu aplikacji sprawdzić stronę z ważnym linkiem alarmowym oraz wskazać źródło `style-src-attr` na podstawie pełnego raportu/DevTools w przeglądarce bez rozszerzeń. Nie osłabiać polityki do `unsafe-inline` tylko po to, by ukryć ostrzeżenia.
+
+## Polski komunikat o braku autoryzacji (2026-11-28)
+
+- [x] Zamiast angielskiego `Unauthorized access` aplikacja przekazuje `Zaloguj się, aby kontynuować.` przy próbie wejścia na chronioną stronę bez sesji. Zachowano oryginalny mechanizm przekierowania i odpowiedzi AdonisJS.
+- [x] Dodano test komunikatu flash i przekierowania do logowania.
+- [x] Lokalnie przeszły lint, typecheck, build i 103/103 testy.
