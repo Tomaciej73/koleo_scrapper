@@ -5,22 +5,62 @@ import LoginSecurityService from '#services/login_security_service'
 import SessionManagementService from '#services/session_management_service'
 import { AUTH_VERSION_SESSION_KEY } from '#services/auth_session_service'
 import NotificationService from '#services/notification_service'
+import env from '#start/env'
 import { totpBeginValidator, totpSetupValidator, totpDisableValidator } from '#validators/user'
 import { errors as authErrors } from '@adonisjs/auth'
 import type { HttpContext } from '@adonisjs/core/http'
+import TotpRecoveryDisclosureService from '#services/totp_recovery_disclosure_service'
 
 export const PENDING_TOTP_SECRET_KEY = 'pendingTotpSecret'
+export const PENDING_TOTP_MODE_KEY = 'pendingTotpMode'
+export const PENDING_TOTP_CREATED_AT_KEY = 'pendingTotpCreatedAt'
+
+export function clearPendingTotp(session: HttpContext['session']) {
+  session.forget(PENDING_TOTP_SECRET_KEY)
+  session.forget(PENDING_TOTP_MODE_KEY)
+  session.forget(PENDING_TOTP_CREATED_AT_KEY)
+}
 
 export default class TotpController {
-  async begin({ auth, request, response, session }: HttpContext) {
+  async begin({ auth, request, response, session, logger }: HttpContext) {
     const user = auth.getUserOrFail()
     if (user.totpSecret) return response.redirect().toRoute('account.index')
-    const { currentPassword } = await request.validateUsing(totpBeginValidator)
+    const { currentPassword, mode } = await request.validateUsing(totpBeginValidator)
     if (!(await this.passwordValid(user, currentPassword))) {
       session.flash('error', 'Aktualne hasło jest nieprawidłowe.')
       return response.redirect().toRoute('account.index')
     }
+    const regenerated = typeof session.get(PENDING_TOTP_SECRET_KEY) === 'string'
     session.put(PENDING_TOTP_SECRET_KEY, new TotpService().generateSecret())
+    session.put(PENDING_TOTP_MODE_KEY, mode)
+    session.put(PENDING_TOTP_CREATED_AT_KEY, Date.now())
+    logger.info(
+      {
+        event: 'auth_totp_setup_started',
+        userId: user.id,
+        mode,
+        regenerated,
+        ...SecurityEventService.requestContext(request),
+      },
+      'Rozpoczęto konfigurację TOTP'
+    )
+    try {
+      const result = await new NotificationService().sendTwoFactorChanged(
+        user.email,
+        regenerated ? 'setup_regenerated' : 'setup_started'
+      )
+      if (!result.delivered) {
+        logger.warn(
+          { event: 'auth_totp_notice_skipped', userId: user.id },
+          'Nie wysłano powiadomienia o rozpoczęciu konfiguracji TOTP'
+        )
+      }
+    } catch (error) {
+      logger.error(
+        { err: error, event: 'auth_totp_notice_failed', userId: user.id },
+        'Nie udało się wysłać powiadomienia o rozpoczęciu konfiguracji TOTP'
+      )
+    }
     return response.redirect().toRoute('account.index')
   }
 
@@ -28,25 +68,31 @@ export default class TotpController {
     const user = auth.getUserOrFail()
     if (user.totpSecret) return response.redirect().toRoute('account.index')
     const secret = session.get(PENDING_TOTP_SECRET_KEY)
-    if (typeof secret !== 'string' || !/^[A-Z2-7]{32}$/.test(secret)) {
+    const createdAt = session.get(PENDING_TOTP_CREATED_AT_KEY)
+    if (
+      typeof secret !== 'string' ||
+      !/^[A-Z2-7]{32}$/.test(secret) ||
+      typeof createdAt !== 'number' ||
+      Date.now() - createdAt > env.get('LOGIN_CHALLENGE_TTL_MINUTES') * 60_000
+    ) {
+      clearPendingTotp(session)
       session.flash('error', 'Rozpocznij konfigurację ponownie.')
       return response.redirect().toRoute('account.index')
     }
     const { code } = await request.validateUsing(totpSetupValidator)
-    const codes = await new TotpService().enable(user, secret, code)
+    const codes = await new TotpService().enable(user, secret, code, session.sessionId)
     if (!codes) {
       session.flash('error', 'Kod z aplikacji jest nieprawidłowy.')
       return response.redirect().toRoute('account.index')
     }
-    session.forget(PENDING_TOTP_SECRET_KEY)
+    clearPendingTotp(session)
     user.authVersion += 1
     await user.save()
     session.put(AUTH_VERSION_SESSION_KEY, user.authVersion)
     await new SessionManagementService().destroyOthers(user.id, session.sessionId)
-    session.flash('totpRecoveryCodes', codes)
     session.flash(
       'success',
-      'Uwierzytelnianie dwuskładnikowe jest aktywne. Zapisz kody odzyskiwania.'
+      'Uwierzytelnianie dwuskładnikowe jest aktywne. Skopiuj i zapisz kody odzyskiwania.'
     )
     logger.info(
       {
@@ -57,7 +103,13 @@ export default class TotpController {
       'Włączono TOTP'
     )
     try {
-      await new NotificationService().sendTwoFactorChanged(user.email, true)
+      const result = await new NotificationService().sendTwoFactorChanged(user.email, 'enabled')
+      if (!result.delivered) {
+        logger.warn(
+          { event: 'auth_totp_notice_skipped', userId: user.id },
+          'Nie wysłano powiadomienia o włączeniu TOTP'
+        )
+      }
     } catch (error) {
       logger.error(
         { err: error, event: 'auth_totp_notice_failed', userId: user.id },
@@ -65,6 +117,21 @@ export default class TotpController {
       )
     }
     return response.redirect().toRoute('account.index')
+  }
+
+  async acknowledgeRecoveryCopy({ auth, session, response, request, logger }: HttpContext) {
+    const user = auth.getUserOrFail()
+    const copied = await new TotpRecoveryDisclosureService().copied(user.id, session.sessionId)
+    if (!copied) return response.status(409).send({ message: 'Kody nie są już dostępne.' })
+    logger.info(
+      {
+        event: 'auth_totp_recovery_codes_copied',
+        userId: user.id,
+        ...SecurityEventService.requestContext(request),
+      },
+      'Potwierdzono skopiowanie kodów odzyskiwania'
+    )
+    return response.send({ copied: true })
   }
 
   async disable({ auth, request, response, session, logger }: HttpContext) {
@@ -96,7 +163,13 @@ export default class TotpController {
       'Wyłączono TOTP'
     )
     try {
-      await new NotificationService().sendTwoFactorChanged(user.email, false)
+      const result = await new NotificationService().sendTwoFactorChanged(user.email, 'disabled')
+      if (!result.delivered) {
+        logger.warn(
+          { event: 'auth_totp_notice_skipped', userId: user.id },
+          'Nie wysłano powiadomienia o wyłączeniu TOTP'
+        )
+      }
     } catch (error) {
       logger.error(
         { err: error, event: 'auth_totp_notice_failed', userId: user.id },

@@ -40,11 +40,7 @@
       >
         <summary class="btn btn--secondary">
           @svg('lucide:mail', { width: 16, height: 16 })
-
-
           Zmień adres e-mail
-
-
         </summary>
         @form({
           route: 'account.email',
@@ -151,11 +147,7 @@
           <details class="account-action" id="change-phone">
             <summary class="btn btn--secondary">
               @svg('lucide:refresh-cw', { width: 16, height: 16 })
-
-
               Zmień numer telefonu
-
-
             </summary>
             <p>
               Wpisz nowy numer. Dotychczasowy pozostanie aktywny, aż potwierdzisz nowy kodem SMS.
@@ -172,11 +164,7 @@
         <details class="account-action" id="remove-phone">
           <summary class="btn btn--secondary">
             @svg('lucide:trash-2', { width: 16, height: 16 })
-
-
             Usuń numer telefonu
-
-
           </summary>
           <p>Alerty SMS dla obserwowanych połączeń zostaną przestawione na e-mail.</p>
           @form({
@@ -210,17 +198,46 @@
         <span class="eyebrow">Bezpieczeństwo</span>
         <h2>Uwierzytelnianie dwuskładnikowe</h2>
         <p>
-          Po włączeniu kod z aplikacji uwierzytelniającej będzie wymagany przy każdym logowaniu. Kody odzyskiwania zapiszesz tylko raz.
+          Po włączeniu kod z aplikacji uwierzytelniającej będzie wymagany przy każdym logowaniu. Kody odzyskiwania skopiuj od razu; po pierwszym ponownym zalogowaniu dostaniesz jeszcze jedną szansę.
         </p>
       </div>
       @if(totpRecoveryCodes)
-        <div class="notice notice--info">
-          <div>
-            <strong>Zapisz kody odzyskiwania w bezpiecznym miejscu</strong>
-            <p>Każdy kod działa tylko raz. Nie pokażemy ich ponownie.</p>
-            <code id="totp-recovery-codes" class="totp-recovery-codes">
-              {{ totpRecoveryCodes.join('  ') }}
-            </code>
+        <div
+          class="totp-recovery-card"
+          x-data="recoveryCodes"
+          data-final-chance="{{ totpRecoveryFinalChance ? 'true' : 'false' }}"
+        >
+          <strong>Zapisz kody odzyskiwania w bezpiecznym miejscu</strong>
+          <p>Każdy kod działa tylko raz. Po skopiowaniu zniknie z tego widoku. Po pierwszym wylogowaniu i ponownym zalogowaniu możesz skopiować zestaw jeszcze raz; po drugim wylogowaniu zostanie usunięty. Dane wygasają również po {{ totpRecoveryDisplayTtlHours }} godzinach.</p>
+          <label for="totp-recovery-codes" x-show="!copied">Kody odzyskiwania</label>
+          <textarea
+            id="totp-recovery-codes"
+            class="totp-recovery-codes"
+            x-ref="codes"
+            x-show="!copied"
+            rows="{{ totpRecoveryCodes.length }}"
+            readonly
+            spellcheck="false"
+          >{{ totpRecoveryCodes.join('\n') }}</textarea>
+          @form({
+            route: 'account.totp.recovery.copied',
+            method: 'POST',
+            'x-ref': 'copyForm',
+            'x-show': '!copied',
+          })
+            <button type="button" class="btn btn--primary" x-on:click="copy" x-bind:disabled="copying || copied">
+              @svg('lucide:copy', { width: 16, height: 16 })
+              Skopiuj kody
+            </button>
+          @end
+          <p x-show="copied" x-cloak>Kody zostały skopiowane i ukryte w tej sesji.</p>
+          <div class="totp-recovery-overlay" x-show="dialogVisible" x-cloak>
+            <div class="totp-recovery-dialog" role="alertdialog" aria-modal="true" aria-label="Kody odzyskiwania">
+              @svg('lucide:shield-check', { width: 28, height: 28 })
+              <h3 x-text="dialogTitle"></h3>
+              <p x-text="dialogText"></p>
+              <button type="button" class="btn btn--primary" x-on:click="dismissDialog">Rozumiem</button>
+            </div>
           </div>
         </div>
       @end
@@ -256,56 +273,104 @@
             <button type="submit" class="btn btn--danger">Wyłącz TOTP</button>
           @end
         </details>
-      @elseif(pendingTotpSecret)
-        <div class="notice notice--info">
-          <div>
-            <strong>Dodaj konto w Google Authenticator lub innej aplikacji TOTP</strong>
-            <p>Wybierz „Wprowadź klucz konfiguracji”, podaj nazwę Koleo Watch i ten klucz:</p>
-            <code id="totp-setup-secret">{{ pendingTotpSecret }}</code>
-            <p>
-              Typ: czasowy. Alternatywnie użyj adresu otpauth:
-              <code>{{ pendingTotpUrl }}</code>
+      @else
+        <div class="totp-methods">
+          <details class="account-action">
+            <summary class="btn btn--secondary">
+              @svg('lucide:qr-code', { width: 16, height: 16 })
+              Wygeneruj kod QR
+            </summary>
+            @form({ route: 'account.totp.begin', method: 'POST', class: 'account-form' })
+              <input type="hidden" name="mode" value="qr" />
+              @field.root({ name: 'currentPassword', id: 'totpQrPassword' })
+                @!field.label({ text: 'Aktualne hasło' })
+                @!input.control({
+                  type: 'password',
+                  autocomplete: 'current-password',
+                  maxlength: passwordMaxLength,
+                  required: true,
+                })
+                @!field.error()
+              @end
+
+              <button type="submit" class="btn btn--primary">Potwierdź i pokaż kod QR</button>
+            @end
+          </details>
+          <details class="account-action">
+            <summary class="btn btn--secondary">
+              @svg('lucide:key-round', { width: 16, height: 16 })
+              Wygeneruj klucz konfiguracji
+            </summary>
+            @form({ route: 'account.totp.begin', method: 'POST', class: 'account-form' })
+              <input type="hidden" name="mode" value="manual" />
+              @field.root({ name: 'currentPassword', id: 'totpManualPassword' })
+                @!field.label({ text: 'Aktualne hasło' })
+                @!input.control({
+                  type: 'password',
+                  autocomplete: 'current-password',
+                  maxlength: passwordMaxLength,
+                  required: true,
+                })
+                @!field.error()
+              @end
+
+              <button type="submit" class="btn btn--primary">Potwierdź i pokaż klucz</button>
+            @end
+          </details>
+        </div>
+        @if(pendingTotpMode)
+          <div class="totp-setup-card">
+            <strong>Dodaj konto w aplikacji uwierzytelniającej</strong>
+            @if(pendingTotpQr)
+              <p>Zeskanuj kod w Google Authenticator lub innej aplikacji TOTP.</p>
+              <img
+                id="totp-setup-qr"
+                class="totp-setup-qr"
+                src="{{ pendingTotpQr }}"
+                alt="Kod QR do konfiguracji TOTP"
+                width="256"
+                height="256"
+              />
+            @else
+              <p>
+                Wybierz w aplikacji „Wprowadź klucz konfiguracji”, wpisz nazwę
+                {{ totpIssuer }}
+                i klucz poniżej. Typ: czasowy.
+              </p>
+              <code id="totp-setup-secret" class="totp-setup-secret">{{ pendingTotpSecret }}</code>
+            @end
+
+            <p class="account-muted">
+              Dane konfiguracji są ważne przez
+              {{ loginChallengeTtlMinutes }}
+              minut. Wygenerowanie nowego kodu lub klucza unieważni poprzedni.
             </p>
           </div>
-        </div>
-        @form({ route: 'account.totp.confirm', method: 'POST', class: 'account-form' })
-          @field.root({ name: 'code' })
-            @!field.label({ text: 'Kod z aplikacji' })
-            @!input.control({
-              type: 'text',
-              inputmode: 'numeric',
-              autocomplete: 'one-time-code',
-              maxlength: totpDigits,
-              required: true,
-            })
-            @!field.error()
-          @end
+          @form({ route: 'account.totp.confirm', method: 'POST', class: 'account-form' })
+            @field.root({ name: 'code', id: 'totpConfirmCode' })
+              @!field.label({ text: 'Kod z aplikacji' })
+              @!input.control({
+                type: 'text',
+                inputmode: 'numeric',
+                autocomplete: 'one-time-code',
+                maxlength: totpDigits,
+                required: true,
+              })
+              @!field.error()
+            @end
 
-          <button type="submit" class="btn btn--primary">Włącz TOTP</button>
-        @end
-      @else
-        @form({ route: 'account.totp.begin', method: 'POST', class: 'account-form' })
-          @field.root({ name: 'currentPassword' })
-            @!field.label({ text: 'Aktualne hasło' })
-            @!input.control({
-              type: 'password',
-              autocomplete: 'current-password',
-              maxlength: passwordMaxLength,
-              required: true,
-            })
-            @!field.error()
+            <button type="submit" class="btn btn--primary">Włącz TOTP</button>
           @end
-
-          <button type="submit" class="btn btn--secondary">Skonfiguruj aplikację TOTP</button>
         @end
       @end
     </section>
 
-    <section class="account-section">
+    <section class="account-section" id="account-sessions">
       <div>
         <span class="eyebrow">Bezpieczeństwo</span>
         <h2>Aktywne sesje</h2>
-        <p>Możesz wylogować pojedyncze urządzenie albo wszystkie sesje naraz.</p>
+        <p>Możesz wylogować pojedyncze urządzenie albo wszystkie sesje naraz. Lista obejmuje aktywne sesje i nie aktualizuje się automatycznie.</p>
+        <a href="{{ urlFor('account.index') }}#account-sessions" class="btn btn--secondary btn--sm">Odśwież listę sesji</a>
       </div>
       @if(!sessionTrackingAvailable)
         <div class="notice notice--error">
@@ -356,11 +421,7 @@
         })
           <button type="submit" class="btn btn--secondary" x-bind:disabled="submitting">
             @svg('lucide:log-out', { width: 16, height: 16 })
-
-
             Wyloguj wszystkie sesje
-
-
           </button>
         @end
       @end
@@ -374,11 +435,7 @@
       </div>
       <a class="btn btn--secondary" href="{{ urlFor('account.export') }}">
         @svg('lucide:download', { width: 16, height: 16 })
-
-
         Pobierz moje dane
-
-
       </a>
     </section>
 
@@ -401,11 +458,7 @@
       >
         <summary class="btn btn--secondary">
           @svg('lucide:trash-2', { width: 16, height: 16 })
-
-
           Usuń konto
-
-
         </summary>
         @form({
           route: 'account.destroy',
@@ -433,11 +486,7 @@
 
           <button type="submit" class="btn btn--danger" x-bind:disabled="submitting">
             @svg('lucide:trash-2', { width: 16, height: 16 })
-
-
             Usuń konto na zawsze
-
-
           </button>
         @end
       </details>

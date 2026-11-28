@@ -4,6 +4,7 @@ import encryption from '@adonisjs/core/services/encryption'
 import db from '@adonisjs/lucid/services/db'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { DateTime } from 'luxon'
+import TotpRecoveryDisclosureService from '#services/totp_recovery_disclosure_service'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 const ENCRYPTION_PURPOSE = 'account-totp-secret'
@@ -95,7 +96,7 @@ export default class TotpService {
     return true
   }
 
-  async enable(user: User, secret: string, code: string) {
+  async enable(user: User, secret: string, code: string, sessionId: string) {
     const counter = this.matchCounter(secret, code)
     if (counter === null) return null
     const codes = Array.from({ length: env.get('LOGIN_RECOVERY_CODE_COUNT') }, () =>
@@ -115,6 +116,10 @@ export default class TotpService {
           created_at: DateTime.utc().toSQL(),
         }))
       )
+      await trx.from('totp_recovery_disclosures').where('user_id', user.id).delete()
+      await trx
+        .table('totp_recovery_disclosures')
+        .insert(new TotpRecoveryDisclosureService().record(user.id, codes, sessionId))
     })
     user.totpSecret = encryptedSecret
     user.totpLastCounter = counter
@@ -140,6 +145,7 @@ export default class TotpService {
         .where('id', user.id)
         .update({ totp_secret: null, totp_last_counter: null })
       await trx.from('totp_recovery_codes').where('user_id', user.id).delete()
+      await trx.from('totp_recovery_disclosures').where('user_id', user.id).delete()
     })
     user.totpSecret = null
     user.totpLastCounter = null

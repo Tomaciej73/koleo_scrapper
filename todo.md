@@ -212,3 +212,19 @@ Ostatnia aktualizacja: 2026-11-28
 - [x] Zweryfikowano wycofanie sesji z tej samej i innej przeglądarki, powtórne logowanie zaufanej przeglądarki, TOTP, jednorazowy kod odzyskiwania oraz odrzucenie starego kodu po unieważnieniu sesji.
 - [x] Lokalnie przeszły lint, typecheck, 98/98 testów offline i przeglądarkowych oraz build produkcyjny. Compose `config --quiet` przeszedł przez WSL; nie uruchamiano migracji ani kontenerów produkcyjnych na VPS.
 - [ ] Użytkownik dopisze nowe klucze do serwerowego `.env_conf`, wykona kopię bazy, migrację i wdrożenie na VPS. Należy sprawdzić dostawę e-maila, logowanie na drugim urządzeniu, link „To nie ja” oraz zapisać kody odzyskiwania.
+
+## Konfiguracja TOTP: QR i układ (2026-11-28)
+
+- [x] Rozdzielono konfigurację na kod QR i klucz ręczny; każdy przycisk wymaga ponownego podania hasła. QR powstaje lokalnie na serwerze, bez usługi zewnętrznej.
+- [x] Usunięto długi adres `otpauth://` z widoku, ograniczono czas ważności konfiguracji i poprawiono zawijanie sekcji TOTP oraz listy sesji.
+- [x] Powiadomienia e-mail o rozpoczęciu i ponownym wygenerowaniu konfiguracji uzupełniają istniejące alerty o włączeniu i wyłączeniu 2FA; dodano testy tych zdarzeń i ochrony QR hasłem.
+- [x] Lokalnie przeszły lint, typecheck, build oraz 99/99 testów (w tym testy przeglądarkowe). Nie sprawdzono jeszcze widoku ani SMTP na VPS.
+- [ ] Po wdrożeniu sprawdzić skanowanie QR w Google Authenticator i wygląd na telefonie oraz dostarczenie e-maili przez produkcyjny SMTP.
+
+## Kody odzyskiwania, lista sesji i historia po wylogowaniu (2026-11-28)
+
+- [x] Kody odzyskiwania są w polu tekstowym z przyciskiem kopiowania i komunikatem na środku ekranu. Po pierwszym wylogowaniu i ponownym logowaniu można skopiować je jeszcze raz; po drugim wylogowaniu lub drugim skopiowaniu oraz po upływie czasu ważności nie są już wyświetlane. Czasowe dane są szyfrowane w bazie.
+- [x] Potwierdzono testem dwóch przeglądarek na bazodanowym magazynie, że lista pokazuje obie aktywne sesje po odświeżeniu. Dodano przycisk odświeżania i wyjaśnienie, że lista nie jest historią logowań.
+- [x] Wszystkie chronione odpowiedzi mają zakaz przechowywania w cache; przy powrocie z historii przeglądarki prywatna strona jest ukrywana i ponownie ładowana. Test po wylogowaniu potwierdza brak podglądu konta.
+- [x] Lokalnie przeszły 102/102 testy offline i przeglądarkowe, lint, typecheck, build oraz `docker compose --env-file .env_conf config --quiet` przez WSL; test dwóch sesji przeszedł także z `SESSION_DRIVER=database`.
+- [ ] Po wdrożeniu migracji i nowego obrazu sprawdzić dwie realne przeglądarki, kopiowanie kodów i przycisk Wstecz po wylogowaniu. Nie testowano aktualnej bazy ani przeglądarki na VPS.

@@ -8,6 +8,7 @@ export interface OperationalRetentionSummary {
   loginChallenges: number
   loginAlertTokens: number
   trustedDevices: number
+  recoveryDisclosures: number
 }
 
 export default class OperationalRetentionService {
@@ -25,6 +26,7 @@ export default class OperationalRetentionService {
       loginChallenges,
       loginAlertTokens,
       trustedDevices,
+      recoveryDisclosures,
     ] = await Promise.all([
       db
         .from('alert_outbox')
@@ -48,6 +50,10 @@ export default class OperationalRetentionService {
             .toSQL()!
         )
         .delete(),
+      db
+        .from('totp_recovery_disclosures')
+        .where('expires_at', '<', DateTime.utc().toSQL()!)
+        .delete(),
     ])
 
     return {
@@ -56,6 +62,7 @@ export default class OperationalRetentionService {
       loginChallenges: Number(loginChallenges),
       loginAlertTokens: Number(loginAlertTokens),
       trustedDevices: Number(trustedDevices),
+      recoveryDisclosures: Number(recoveryDisclosures),
     }
   }
 }

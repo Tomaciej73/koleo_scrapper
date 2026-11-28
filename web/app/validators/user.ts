@@ -50,6 +50,7 @@ export const totpSetupValidator = vine.create({
 
 export const totpBeginValidator = vine.create({
   currentPassword: existingPassword(),
+  mode: vine.enum(['qr', 'manual']),
 })
 
 export const totpDisableValidator = vine.create({

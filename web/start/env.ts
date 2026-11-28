@@ -55,6 +55,7 @@ export default await Env.create(new URL('../', import.meta.url), {
   LOGIN_TOTP_PERIOD_SECONDS: Env.schema.number(),
   LOGIN_TOTP_WINDOW_STEPS: Env.schema.number(),
   LOGIN_RECOVERY_CODE_COUNT: Env.schema.number(),
+  LOGIN_RECOVERY_DISPLAY_TTL_HOURS: Env.schema.number(),
 
   // Abuse protection
   LIMITER_STORE: Env.schema.enum(['database', 'memory'] as const),

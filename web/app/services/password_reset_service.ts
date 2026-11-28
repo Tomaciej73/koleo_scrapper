@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { DateTime } from 'luxon'
 import SessionManagementService from '#services/session_management_service'
 import LoginSecurityService from '#services/login_security_service'
+import TotpRecoveryDisclosureService from '#services/totp_recovery_disclosure_service'
 
 export type PasswordResetResult = 'reset' | 'invalid'
 
@@ -121,6 +122,7 @@ export default class PasswordResetService {
 
     await new SessionManagementService().destroyAll(user.id)
     await new LoginSecurityService().forgetAllDevices(user.id)
+    await new TotpRecoveryDisclosureService().clear(user.id)
 
     try {
       await new NotificationService().sendPasswordChanged(user.email)

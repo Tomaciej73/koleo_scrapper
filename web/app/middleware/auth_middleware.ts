@@ -22,6 +22,10 @@ export default class AuthMiddleware {
       guards?: (keyof Authenticators)[]
     } = {}
   ) {
+    // Private HTML must never be reused from an HTTP cache after logout.
+    ctx.response.header('Cache-Control', 'private, no-store, max-age=0')
+    ctx.response.header('Pragma', 'no-cache')
+    ctx.response.header('Expires', '0')
     await ctx.auth.authenticateUsing(options.guards, { loginRoute: this.redirectTo })
     const user = ctx.auth.user!
     const sessionAuthVersion = Number(ctx.session.get(AUTH_VERSION_SESSION_KEY))

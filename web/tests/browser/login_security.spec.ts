@@ -91,7 +91,7 @@ test.group('New-device login security', (group) => {
     assert.lengthOf(fakeMailer.messages.sent(), 2)
     await Promise.all([
       page.waitForURL('**/login'),
-      page.getByRole('button', { name: 'Wyloguj', exact: true }).click(),
+      page.locator('header').getByRole('button', { name: 'Wyloguj', exact: true }).click(),
     ])
     await page.locator('input[name="email"]').fill(user.email)
     await page.locator('input[name="password"]').fill('Qa-Test-2026!')
@@ -144,6 +144,78 @@ test.group('New-device login security', (group) => {
     }
   })
 
+  test('lists both active browser sessions after the account page is refreshed', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const fakeMailer = mail.fake()
+    const user = await User.create({
+      email: 'two-sessions@example.test',
+      password: 'Qa-Test-2026!',
+      emailVerifiedAt: DateTime.utc(),
+    })
+    await browserContext.loginAs(user)
+    await browserContext.setSession({ authVersion: user.authVersion })
+    const desktop = await visit('/account')
+    const before = await desktop.locator('.session-item').count()
+    assert.isAtLeast(before, 1)
+
+    const secondContext = await desktop.context().browser()!.newContext({
+      userAgent: 'Koleo Watch test phone browser',
+    })
+    try {
+      const phone = await secondContext.newPage()
+      await phone.goto(new URL('/login', desktop.url()).toString())
+      await phone.locator('input[name="email"]').fill(user.email)
+      await phone.locator('input[name="password"]').fill('Qa-Test-2026!')
+      await Promise.all([
+        phone.waitForURL('**/login/confirm'),
+        phone.locator('button[type="submit"]').first().click(),
+      ])
+      const code = String(fakeMailer.messages.sent()[0].nodeMailerMessage.text).match(
+        /\b\d{6}\b/
+      )?.[0]
+      assert.match(code ?? '', /^\d{6}$/)
+      await phone.locator('input[name="code"]').fill(code!)
+      await Promise.all([
+        phone.waitForURL('**/dashboard'),
+        phone.getByRole('button', { name: 'Potwierdź i zaloguj się' }).click(),
+      ])
+      await desktop.reload()
+      assert.equal(await desktop.locator('.session-item').count(), before + 1)
+      assert.equal(await desktop.getByText('Ta sesja').count(), 1)
+      assert.include(await desktop.locator('.session-list').innerText(), 'test phone browser')
+    } finally {
+      await secondContext.close()
+    }
+  })
+
+  test('does not reveal a private page when going back after logout', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const user = await User.create({
+      email: 'logout-back@example.test',
+      password: 'Qa-Test-2026!',
+      emailVerifiedAt: DateTime.utc(),
+    })
+    await browserContext.loginAs(user)
+    await browserContext.setSession({ authVersion: user.authVersion })
+    const page = await visit('/account')
+    const privateResponse = await page.goto('/account')
+    assert.include(privateResponse?.headers()['cache-control'] ?? '', 'no-store')
+    assert.include(await page.locator('body').innerText(), 'Aktywne sesje')
+    await Promise.all([
+      page.waitForURL('**/login'),
+      page.locator('header').getByRole('button', { name: 'Wyloguj', exact: true }).click(),
+    ])
+    await page.goBack()
+    await page.waitForURL('**/login')
+    assert.notInclude(await page.locator('body').innerText(), 'Aktywne sesje')
+  })
+
   test('rejects a pending code after all sessions are invalidated', async ({ visit, assert }) => {
     const fakeMailer = mail.fake()
     const user = await User.create({
@@ -184,7 +256,8 @@ test.group('New-device login security', (group) => {
     const codes = await totp.enable(
       user,
       secret,
-      totpAt(secret, counter, env.get('LOGIN_TOTP_DIGITS'))
+      totpAt(secret, counter, env.get('LOGIN_TOTP_DIGITS')),
+      'test-totp-session'
     )
     assert.isArray(codes)
     const page = await visit('/login')
@@ -212,7 +285,12 @@ test.group('New-device login security', (group) => {
     const totp = new TotpService()
     const secret = totp.generateSecret()
     const counter = Math.floor(Date.now() / (env.get('LOGIN_TOTP_PERIOD_SECONDS') * 1000))
-    await totp.enable(user, secret, totpAt(secret, counter - 1, env.get('LOGIN_TOTP_DIGITS')))
+    await totp.enable(
+      user,
+      secret,
+      totpAt(secret, counter - 1, env.get('LOGIN_TOTP_DIGITS')),
+      'test-totp-replay-session'
+    )
     const code = totpAt(secret, counter, env.get('LOGIN_TOTP_DIGITS'))
     const page = await visit('/login')
     await page.locator('input[name="email"]').fill(user.email)
@@ -249,6 +327,7 @@ test.group('New-device login security', (group) => {
     visit,
     assert,
   }) => {
+    const fakeMailer = mail.fake()
     const user = await User.create({
       email: 'totp-settings@example.test',
       password: 'Qa-Test-2026!',
@@ -257,16 +336,22 @@ test.group('New-device login security', (group) => {
     await browserContext.loginAs(user)
     await browserContext.setSession({ authVersion: user.authVersion })
     const page = await visit('/account')
-    await page.locator('#account-totp input[name="currentPassword"]').fill('Qa-Test-2026!')
+    assert.equal(await page.locator('#totp-setup-secret').count(), 0)
+    await page.getByText('Wygeneruj klucz konfiguracji').click()
+    await page.locator('#totpManualPassword').fill('Qa-Test-2026!')
     await Promise.all([
       page.waitForEvent('load'),
-      page.getByRole('button', { name: 'Skonfiguruj aplikację TOTP' }).click(),
+      page.getByRole('button', { name: 'Potwierdź i pokaż klucz' }).click(),
     ])
     const secret = await page.locator('#totp-setup-secret').innerText()
     assert.match(secret, /^[A-Z2-7]{32}$/)
+    assert.include(
+      String(fakeMailer.messages.sent()[0].nodeMailerMessage.text),
+      'Rozpoczęto konfigurację'
+    )
     const counter = Math.floor(Date.now() / (env.get('LOGIN_TOTP_PERIOD_SECONDS') * 1000))
     await page
-      .locator('#account-totp input[name="code"]')
+      .locator('#totpConfirmCode')
       .fill(totpAt(secret, counter, env.get('LOGIN_TOTP_DIGITS')))
     await Promise.all([
       page.waitForEvent('load'),
@@ -275,9 +360,29 @@ test.group('New-device login security', (group) => {
     await user.refresh()
     assert.isString(user.totpSecret)
     assert.notInclude(user.totpSecret!, secret)
-    const recoveryText = await page.locator('#totp-recovery-codes').innerText()
+    assert.include(
+      String(fakeMailer.messages.sent()[1].nodeMailerMessage.text),
+      'Włączono uwierzytelnianie'
+    )
+    const recoveryText = await page.locator('#totp-recovery-codes').inputValue()
     const firstRecovery = recoveryText.split(/\s+/)[0]
     assert.match(firstRecovery, /^[a-f0-9]{24}$/)
+    await page.reload()
+    assert.equal(await page.locator('#totp-recovery-codes').count(), 1)
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    let copyResponseStatus: number | null = null
+    let copyResponseLocation = ''
+    page.on('response', (result) => {
+      if (result.url().includes('/account/totp/recovery/copied')) {
+        copyResponseStatus = result.status()
+        copyResponseLocation = result.headers().location ?? ''
+      }
+    })
+    await page.getByRole('button', { name: 'Skopiuj kody' }).click()
+    await page.getByRole('alertdialog').waitFor()
+    assert.equal(copyResponseStatus, 200, copyResponseLocation)
+    assert.include(await page.getByRole('alertdialog').innerText(), 'Kody skopiowane')
+    assert.equal(await page.locator('#totp-recovery-codes').inputValue(), '')
     await page.reload()
     assert.equal(await page.locator('#totp-recovery-codes').count(), 0)
     await page.getByText('Wyłącz uwierzytelnianie dwuskładnikowe').click()
@@ -289,5 +394,63 @@ test.group('New-device login security', (group) => {
     ])
     await user.refresh()
     assert.isNull(user.totpSecret)
+    assert.include(
+      String(fakeMailer.messages.sent()[2].nodeMailerMessage.text),
+      'Wyłączono uwierzytelnianie'
+    )
+  })
+
+  test('reveals a QR code only after a valid password and never prints the provisioning URL', async ({
+    browserContext,
+    visit,
+    assert,
+  }) => {
+    const fakeMailer = mail.fake()
+    const user = await User.create({
+      email: 'totp-qr@example.test',
+      password: 'Qa-Test-2026!',
+      emailVerifiedAt: DateTime.utc(),
+    })
+    await browserContext.loginAs(user)
+    await browserContext.setSession({ authVersion: user.authVersion })
+    const page = await visit('/account')
+    await page.getByText('Wygeneruj kod QR').click()
+    await page.locator('#totpQrPassword').fill('wrong-password')
+    await Promise.all([
+      page.waitForEvent('load'),
+      page.getByRole('button', { name: 'Potwierdź i pokaż kod QR' }).click(),
+    ])
+    assert.equal(await page.locator('#totp-setup-qr').count(), 0)
+    await page.getByText('Wygeneruj kod QR').click()
+    await page.locator('#totpQrPassword').fill('Qa-Test-2026!')
+    await Promise.all([
+      page.waitForEvent('load'),
+      page.getByRole('button', { name: 'Potwierdź i pokaż kod QR' }).click(),
+    ])
+    const qrSrc = await page.locator('#totp-setup-qr').getAttribute('src')
+    assert.match(qrSrc ?? '', /^data:image\/png;base64,/)
+    assert.equal(await page.locator('#totp-setup-secret').count(), 0)
+    assert.notInclude(await page.locator('body').innerText(), 'otpauth://')
+    await page.getByText('Wygeneruj klucz konfiguracji').click()
+    await page.locator('#totpManualPassword').fill('wrong-password')
+    await Promise.all([
+      page.waitForEvent('load'),
+      page.getByRole('button', { name: 'Potwierdź i pokaż klucz' }).click(),
+    ])
+    assert.equal(await page.locator('#totp-setup-secret').count(), 0)
+    assert.equal(await page.locator('#totp-setup-qr').count(), 1)
+    await page.getByText('Wygeneruj klucz konfiguracji').click()
+    await page.locator('#totpManualPassword').fill('Qa-Test-2026!')
+    await Promise.all([
+      page.waitForEvent('load'),
+      page.getByRole('button', { name: 'Potwierdź i pokaż klucz' }).click(),
+    ])
+    assert.match(await page.locator('#totp-setup-secret').innerText(), /^[A-Z2-7]{32}$/)
+    assert.equal(await page.locator('#totp-setup-qr').count(), 0)
+    assert.lengthOf(fakeMailer.messages.sent(), 2)
+    assert.include(
+      String(fakeMailer.messages.sent()[1].nodeMailerMessage.text),
+      'Ponownie wygenerowano'
+    )
   })
 })

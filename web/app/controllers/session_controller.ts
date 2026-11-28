@@ -10,6 +10,7 @@ import { errors as authErrors } from '@adonisjs/auth'
 import SecurityEventService from '#services/security_event_service'
 import SessionManagementService from '#services/session_management_service'
 import LoginSecurityService from '#services/login_security_service'
+import TotpRecoveryDisclosureService from '#services/totp_recovery_disclosure_service'
 
 /**
  * SessionController handles user authentication and session management.
@@ -173,6 +174,7 @@ export default class SessionController {
     const deviceId = trustedDeviceId ?? (await loginSecurity.rememberDevice(ctx, user.id))
     session.put('trustedDeviceId', deviceId)
     await new SessionManagementService().track(session, request, user.id)
+    await new TotpRecoveryDisclosureService().onLogin(user.id, session.sessionId)
     const includePersonalData = env.get('AUDIT_LOG_PERSONAL_DATA') ?? false
     const emailForLog = SecurityEventService.emailForLog(user.email, includePersonalData)
     logger.info(
@@ -223,6 +225,7 @@ export default class SessionController {
       if (session.supportsTagging()) {
         await session.untag(String(user.id))
       }
+      await new TotpRecoveryDisclosureService().onLogout(user.id, session.sessionId)
     }
     await auth.use('web').logout()
     session.clear()

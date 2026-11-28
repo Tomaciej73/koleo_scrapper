@@ -437,7 +437,11 @@ eksport danych, trwale usunąć konto oraz przeglądać i unieważniać aktywne
 sesje. Lista sesji wymaga `SESSION_DRIVER=database` (zalecane w produkcji) albo
 `memory` w testach. Dane sesji w tabeli `sessions` są szyfrowane kluczem
 aplikacji. Przejście z wcześniejszego store'a `cookie` jednorazowo wyloguje
-dotychczasowe sesje.
+dotychczasowe sesje. Lista pokazuje tylko **aktywne** sesje (nie historię logowań),
+pojawiają się po zakończeniu logowania na drugim urządzeniu i odświeżeniu
+ustawień konta. Przycisk „Odśwież listę sesji” pobiera aktualny stan z bazy.
+Prywatne odpowiedzi mają `Cache-Control: private, no-store`, a powrót przez
+historię przeglądarki po wylogowaniu wymusza ponowne sprawdzenie sesji.
 Podczas zmiany e-maila kod trafia na **nowy** adres, a powiadomienie o żądaniu
 zmiany na **stary**. Do wpisania kodu stary adres nadal służy do logowania,
 resetu hasła i alertów. Po utracie sesji zaloguj się starym adresem i hasłem,
@@ -460,9 +464,19 @@ hasło. Unieważnienie sesji z ustawień oraz reset hasła usuwają związane za
 
 W ustawieniach konta można opcjonalnie włączyć TOTP (Google Authenticator lub
 inna aplikacja zgodna z RFC 6238). Po włączeniu kod TOTP jest wymagany przy
-**każdym** logowaniu, także na zaufanym urządzeniu. Przy konfiguracji aplikacja
-pokazuje klucz do ręcznego wpisania oraz jednorazowe kody odzyskiwania; zapisz
-je offline. Kod e-mail nie zastępuje TOTP, gdy TOTP jest aktywne. Wyłączenie
+**każdym** logowaniu, także na zaufanym urządzeniu. Oddzielne przyciski pokazują
+kod QR do zeskanowania albo klucz do ręcznego wpisania. Każda z tych operacji
+wymaga aktualnego hasła; dane konfiguracji wygasają po czasie określonym przez
+`LOGIN_CHALLENGE_TTL_MINUTES`, a wygenerowanie nowych unieważnia poprzednie.
+Adres `otpauth://` nie jest wypisywany na stronie. Przy rozpoczęciu lub ponownym
+wygenerowaniu danych konfiguracji, włączeniu i wyłączeniu TOTP aplikacja wysyła
+e-mail bezpieczeństwa, o ile
+`MAIL_ENABLED=true` i SMTP dostarcza wiadomości. Kody odzyskiwania można
+skopiować przy konfiguracji, a po pierwszym wylogowaniu i ponownym zalogowaniu
+jeszcze jeden raz. Po drugim wylogowaniu lub drugim skopiowaniu znikają;
+zaszyfrowany zestaw wygasa też po `LOGIN_RECOVERY_DISPLAY_TTL_HOURS`. Zapisz
+go offline, bo po wygaśnięciu nie będzie możliwe ponowne wyświetlenie.
+Kod e-mail nie zastępuje TOTP, gdy TOTP jest aktywne. Wyłączenie
 TOTP wymaga aktualnego hasła i kodu z aplikacji albo kodu odzyskiwania.
 Utrata aplikacji i wszystkich kodów bez aktywnej sesji wymaga bezpiecznej
 procedury odzyskania konta; sam reset hasła nie wyłącza TOTP.
@@ -474,7 +488,8 @@ SMTP naprawdę dostarcza wiadomości. W przeciwnym razie logowanie z nowej
 przeglądarki zostanie celowo wstrzymane. Zachowaj dotychczasowy `APP_KEY` -
 jego zmiana unieważni sesje i uniemożliwi odszyfrowanie sekretów TOTP.
 Przed wdrożeniem wykonaj kopię bazy; migracja dodaje tabele zaufanych
-przeglądarek, wyzwań logowania, linków alertowych i kodów odzyskiwania.
+przeglądarek, wyzwań logowania, linków alertowych i kodów odzyskiwania. Kolejna
+migracja dodaje tabelę czasowego, szyfrowanego wyświetlania kodów.
 
 Adresy e-mail są przed walidacją i zapisem obcinane z białych znaków oraz
 zamieniane na małe litery. Baza dodatkowo wymusza unikalność wartości

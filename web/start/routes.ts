@@ -130,6 +130,10 @@ router
       .as('account.totp.confirm')
       .use(otpIpThrottle)
     router
+      .post('/account/totp/recovery/copied', [TotpController, 'acknowledgeRecoveryCopy'])
+      .as('account.totp.recovery.copied')
+      .use(otpIpThrottle)
+    router
       .post('/account/totp/disable', [TotpController, 'disable'])
       .as('account.totp.disable')
       .use(authIpThrottle)

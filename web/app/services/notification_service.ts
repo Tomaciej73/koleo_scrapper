@@ -15,12 +15,20 @@ export interface NotificationResult {
 export type PriceAlertReason = 'price_change' | 'target_reached' | 'exchange_rate_target_reached'
 
 export default class NotificationService {
-  async sendTwoFactorChanged(recipient: string, enabled: boolean): Promise<NotificationResult> {
+  async sendTwoFactorChanged(
+    recipient: string,
+    change: 'setup_started' | 'setup_regenerated' | 'enabled' | 'disabled'
+  ): Promise<NotificationResult> {
     if (!(env.get('MAIL_ENABLED') ?? false))
       return { delivered: false, reason: 'Powiadomienia e-mail są wyłączone.' }
-    const messageText = enabled
-      ? 'Włączono uwierzytelnianie dwuskładnikowe TOTP.'
-      : 'Wyłączono uwierzytelnianie dwuskładnikowe TOTP.'
+    const messageText = {
+      setup_started:
+        'Rozpoczęto konfigurację uwierzytelniania dwuskładnikowego TOTP. Zabezpieczenie nie jest jeszcze aktywne.',
+      setup_regenerated:
+        'Ponownie wygenerowano dane konfiguracji TOTP. Poprzedni kod QR lub klucz przestał działać. Zabezpieczenie nie jest jeszcze aktywne.',
+      enabled: 'Włączono uwierzytelnianie dwuskładnikowe TOTP.',
+      disabled: 'Wyłączono uwierzytelnianie dwuskładnikowe TOTP.',
+    }[change]
     await this.sendMail(() =>
       mail.send((message) => {
         message

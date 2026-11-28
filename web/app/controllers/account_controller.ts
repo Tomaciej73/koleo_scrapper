@@ -20,11 +20,17 @@ import PhoneVerificationService from '#services/phone_verification_service'
 import SmsGatewayService from '#services/sms_gateway_service'
 import LoginSecurityService from '#services/login_security_service'
 import TotpService from '#services/totp_service'
-import { PENDING_TOTP_SECRET_KEY } from '#controllers/totp_controller'
+import {
+  clearPendingTotp,
+  PENDING_TOTP_CREATED_AT_KEY,
+  PENDING_TOTP_MODE_KEY,
+  PENDING_TOTP_SECRET_KEY,
+} from '#controllers/totp_controller'
+import { toDataURL } from 'qrcode'
+import TotpRecoveryDisclosureService from '#services/totp_recovery_disclosure_service'
 
 export default class AccountController {
-  async index({ auth, session, view, response }: HttpContext) {
-    response.header('Cache-Control', 'no-store')
+  async index({ auth, session, view }: HttpContext) {
     const user = auth.getUserOrFail()
     const sessionService = new SessionManagementService()
     const sessions = await sessionService.list(user.id, session.sessionId)
@@ -32,6 +38,28 @@ export default class AccountController {
       sessions.unshift(sessionService.describeCurrent(session))
     }
     const pendingPhone = await new PhoneVerificationService().pending(user.id)
+    const secret = session.get(PENDING_TOTP_SECRET_KEY)
+    const mode = session.get(PENDING_TOTP_MODE_KEY)
+    const createdAt = session.get(PENDING_TOTP_CREATED_AT_KEY)
+    const pendingTotpValid =
+      !user.totpSecret &&
+      typeof secret === 'string' &&
+      /^[A-Z2-7]{32}$/.test(secret) &&
+      (mode === 'qr' || mode === 'manual') &&
+      typeof createdAt === 'number' &&
+      Date.now() - createdAt <= env.get('LOGIN_CHALLENGE_TTL_MINUTES') * 60_000
+    if (!pendingTotpValid) clearPendingTotp(session)
+    const pendingTotpQr =
+      pendingTotpValid && mode === 'qr'
+        ? await toDataURL(new TotpService().provisioningUrl(user, secret), {
+            errorCorrectionLevel: 'M',
+            margin: 2,
+            width: 256,
+          })
+        : null
+    const recoveryDisclosure = user.totpSecret
+      ? await new TotpRecoveryDisclosureService().available(user.id, session.sessionId)
+      : null
     return view.render('pages/settings/account', {
       user,
       smsEnabled: SmsGatewayService.configured(),
@@ -44,13 +72,15 @@ export default class AccountController {
       sessionTrackingAvailable: session.supportsTagging(),
       emailMaxLength: env.get('EMAIL_MAX_LENGTH'),
       passwordMaxLength: env.get('PASSWORD_MAX_LENGTH'),
-      pendingTotpSecret: session.get(PENDING_TOTP_SECRET_KEY),
-      pendingTotpUrl:
-        typeof session.get(PENDING_TOTP_SECRET_KEY) === 'string'
-          ? new TotpService().provisioningUrl(user, session.get(PENDING_TOTP_SECRET_KEY))
-          : null,
-      totpRecoveryCodes: session.flashMessages.get('totpRecoveryCodes') ?? null,
+      pendingTotpSecret: pendingTotpValid && mode === 'manual' ? secret : null,
+      pendingTotpQr,
+      pendingTotpMode: pendingTotpValid ? mode : null,
+      totpRecoveryCodes: recoveryDisclosure?.codes ?? null,
+      totpRecoveryFinalChance: recoveryDisclosure?.stage === 1,
+      totpRecoveryDisplayTtlHours: env.get('LOGIN_RECOVERY_DISPLAY_TTL_HOURS'),
       totpDigits: env.get('LOGIN_TOTP_DIGITS'),
+      loginChallengeTtlMinutes: env.get('LOGIN_CHALLENGE_TTL_MINUTES'),
+      totpIssuer: env.get('MAIL_FROM_NAME'),
     })
   }
 
@@ -234,6 +264,7 @@ export default class AccountController {
       await new LoginSecurityService().forgetDevice(user.id, target.trustedDeviceId)
     }
     if (sessionId === session.sessionId) {
+      await new TotpRecoveryDisclosureService().onLogout(user.id, session.sessionId)
       await auth.use('web').logout()
       session.clear()
       return response.redirect().toRoute('session.create')
@@ -248,6 +279,7 @@ export default class AccountController {
     await user.save()
     await new SessionManagementService().destroyAll(user.id)
     await new LoginSecurityService().forgetAllDevices(user.id)
+    await new TotpRecoveryDisclosureService().clear(user.id)
     logger.warn(
       {
         event: 'account_all_sessions_revoked',

@@ -17,6 +17,52 @@ Alpine.data('alert', function () {
   }
 })
 
+Alpine.data('recoveryCodes', function () {
+  return {
+    copying: false,
+    copied: false,
+    dialogVisible: false,
+    dialogTitle: '',
+    dialogText: '',
+
+    async copy() {
+      if (this.copying || this.copied) return
+      this.copying = true
+      try {
+        await navigator.clipboard.writeText(this.$refs.codes.value)
+        const response = await fetch(this.$refs.copyForm.action, {
+          method: 'POST',
+          body: new URLSearchParams(new FormData(this.$refs.copyForm)),
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+        })
+        if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
+          throw new Error('copy-acknowledgement-failed')
+        }
+        this.copied = true
+        this.$refs.codes.value = ''
+        this.$refs.codes.textContent = ''
+        this.dialogTitle = 'Kody skopiowane'
+        this.dialogText =
+          this.$root.dataset.finalChance === 'true'
+            ? 'Kody nie będą już ponownie wyświetlane. Zapisz je w bezpiecznym miejscu.'
+            : 'Kody zniknęły z tego widoku. Po jednym wylogowaniu i ponownym zalogowaniu możesz je skopiować jeszcze raz. Po drugim wylogowaniu znikną na stałe.'
+      } catch {
+        this.dialogTitle = 'Nie udało się potwierdzić kopiowania'
+        this.dialogText =
+          'Jeśli kody są w schowku, zapisz je teraz. Kody pozostają widoczne, więc możesz spróbować ponownie.'
+      } finally {
+        this.copying = false
+        this.dialogVisible = true
+      }
+    },
+
+    dismissDialog() {
+      this.dialogVisible = false
+    },
+  }
+})
+
 Alpine.data('themeToggle', function () {
   return {
     theme: 'light',
@@ -440,3 +486,12 @@ Alpine.data('resendCountdown', function () {
 })
 
 Alpine.start()
+
+if (document.documentElement.hasAttribute('data-private-page')) {
+  window.addEventListener('pagehide', () => {
+    document.documentElement.classList.add('private-page-hidden')
+  })
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) window.location.reload()
+  })
+}
