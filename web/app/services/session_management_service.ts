@@ -3,6 +3,8 @@ import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { Session } from '@adonisjs/session'
 import { SessionCollection } from '@adonisjs/session'
+import db from '@adonisjs/lucid/services/db'
+import env from '#start/env'
 import { DateTime } from 'luxon'
 
 const SESSION_METADATA_KEY = 'sessionMetadata'
@@ -20,6 +22,20 @@ export interface ActiveUserSession extends SessionMetadata {
   current: boolean
   displayId: string
 }
+
+export interface PreviousUserSession {
+  displayId: string
+  userAgent: string
+  ipHash: string
+  createdAt: string
+  lastSeenAt: string
+  endedAt: string | null
+  endReason: string | null
+}
+
+type SessionEndReason = 'logout' | 'email_alert' | 'revoked' | 'revoked_all'
+
+const revocationListeners = new Map<string, Set<() => void>>()
 
 export default class SessionManagementService {
   async track(session: Session, request: HttpContext['request'], userId: number) {
@@ -41,6 +57,7 @@ export default class SessionManagementService {
     }
     session.put(SESSION_METADATA_KEY, metadata)
     await session.tag(String(userId))
+    await this.record(userId, session.sessionId, metadata, true)
   }
 
   async list(userId: number, currentSessionId: string): Promise<ActiveUserSession[]> {
@@ -50,7 +67,7 @@ export default class SessionManagementService {
     }
 
     const sessions = await collection.tagged(String(userId))
-    return sessions
+    const active = sessions
       .map((tagged) => {
         const metadata = tagged.data[SESSION_METADATA_KEY] as Partial<SessionMetadata> | undefined
         const fallback = DateTime.utc().toISO()!
@@ -66,6 +83,46 @@ export default class SessionManagementService {
         }
       })
       .sort((left, right) => right.lastSeenAt.localeCompare(left.lastSeenAt))
+    await Promise.all(active.map((item) => this.record(userId, item.id, item)))
+    return active
+  }
+
+  async history(userId: number, active: ActiveUserSession[]): Promise<PreviousUserSession[]> {
+    const query = db.from('user_session_history').where('user_id', userId)
+    const activeHashes = active.map((item) => SecurityEventService.hash(item.id))
+    if (activeHashes.length) query.whereNotIn('session_hash', activeHashes)
+    const rows = await query
+      .orderBy('created_at', 'desc')
+      .limit(Math.max(1, env.get('SESSION_HISTORY_DISPLAY_LIMIT')))
+    return rows.map((row) => ({
+      displayId: String(row.session_hash).slice(0, 8),
+      userAgent: String(row.user_agent),
+      ipHash: String(row.ip_hash),
+      createdAt: this.timestamp(row.created_at),
+      lastSeenAt: this.timestamp(row.last_seen_at),
+      endedAt: row.ended_at ? this.timestamp(row.ended_at) : null,
+      endReason: row.end_reason ? String(row.end_reason) : null,
+    }))
+  }
+
+  subscribeToRevocation(sessionId: string, listener: () => void) {
+    const listeners = revocationListeners.get(sessionId) ?? new Set<() => void>()
+    listeners.add(listener)
+    revocationListeners.set(sessionId, listeners)
+    return () => {
+      listeners.delete(listener)
+      if (!listeners.size) revocationListeners.delete(sessionId)
+    }
+  }
+
+  async isStored(sessionId: string) {
+    const collection = await this.collection()
+    return Boolean(await collection.get(sessionId))
+  }
+
+  async endCurrent(userId: number, sessionId: string) {
+    await this.markEnded(userId, sessionId, 'logout')
+    this.notifyRevocation(sessionId)
   }
 
   describeCurrent(session: Session): ActiveUserSession {
@@ -83,36 +140,85 @@ export default class SessionManagementService {
     }
   }
 
-  async destroyOwned(userId: number, sessionId: string) {
+  async destroyOwned(userId: number, sessionId: string, reason: SessionEndReason = 'revoked') {
     const sessions = await this.list(userId, '')
     if (!sessions.some((session) => session.id === sessionId)) {
       return false
     }
     const collection = await this.collection()
     await collection.destroy(sessionId)
+    this.notifyRevocation(sessionId)
+    await this.markEnded(userId, sessionId, reason)
     return true
   }
 
   async destroyOthers(userId: number, currentSessionId: string) {
     const collection = await this.collection()
-    if (!collection.supportsTagging()) {
-      return
-    }
-    const sessions = await collection.tagged(String(userId))
+    const sessions = await this.list(userId, currentSessionId)
     await Promise.all(
       sessions
         .filter((session) => session.id !== currentSessionId)
-        .map((session) => collection.destroy(session.id))
+        .map(async (session) => {
+          await collection.destroy(session.id)
+          this.notifyRevocation(session.id)
+          await this.markEnded(userId, session.id, 'revoked')
+        })
     )
   }
 
   async destroyAll(userId: number) {
     const collection = await this.collection()
-    if (!collection.supportsTagging()) {
-      return
+    const sessions = await this.list(userId, '')
+    await Promise.all(
+      sessions.map(async (session) => {
+        await collection.destroy(session.id)
+        this.notifyRevocation(session.id)
+        await this.markEnded(userId, session.id, 'revoked_all')
+      })
+    )
+  }
+
+  private async record(
+    userId: number,
+    sessionId: string,
+    metadata: SessionMetadata,
+    updateLastSeen = false
+  ) {
+    const sessionHash = SecurityEventService.hash(sessionId)
+    const insert = db.table('user_session_history').insert({
+      user_id: userId,
+      session_hash: sessionHash,
+      ip_hash: metadata.ipHash,
+      user_agent: metadata.userAgent,
+      created_at: metadata.createdAt,
+      last_seen_at: metadata.lastSeenAt,
+    })
+    if (updateLastSeen) {
+      await insert.onConflict('session_hash').merge({ last_seen_at: metadata.lastSeenAt })
+    } else {
+      await insert.onConflict('session_hash').ignore()
     }
-    const sessions = await collection.tagged(String(userId))
-    await Promise.all(sessions.map((session) => collection.destroy(session.id)))
+  }
+
+  private async markEnded(userId: number, sessionId: string, reason: SessionEndReason) {
+    await db
+      .from('user_session_history')
+      .where('user_id', userId)
+      .where('session_hash', SecurityEventService.hash(sessionId))
+      .whereNull('ended_at')
+      .update({ ended_at: DateTime.utc().toSQL()!, end_reason: reason })
+  }
+
+  private notifyRevocation(sessionId: string) {
+    for (const listener of revocationListeners.get(sessionId) ?? []) listener()
+    revocationListeners.delete(sessionId)
+  }
+
+  private timestamp(value: unknown) {
+    if (value instanceof Date) return DateTime.fromJSDate(value, { zone: 'utc' }).toISO()!
+    const text = String(value)
+    const iso = DateTime.fromISO(text, { zone: 'utc' })
+    return iso.isValid ? iso.toISO()! : (DateTime.fromSQL(text, { zone: 'utc' }).toISO() ?? text)
   }
 
   private collection() {

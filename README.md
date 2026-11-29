@@ -437,9 +437,22 @@ eksport danych, trwale usunąć konto oraz przeglądać i unieważniać aktywne
 sesje. Lista sesji wymaga `SESSION_DRIVER=database` (zalecane w produkcji) albo
 `memory` w testach. Dane sesji w tabeli `sessions` są szyfrowane kluczem
 aplikacji. Przejście z wcześniejszego store'a `cookie` jednorazowo wyloguje
-dotychczasowe sesje. Lista pokazuje tylko **aktywne** sesje (nie historię logowań),
-pojawiają się po zakończeniu logowania na drugim urządzeniu i odświeżeniu
-ustawień konta. Przycisk „Odśwież listę sesji” pobiera aktualny stan z bazy.
+dotychczasowe sesje. Lista aktywnych sesji pokazuje zalogowane urządzenia po
+odświeżeniu ustawień konta. Oddzielna historia pokazuje zakończone sesje
+zarejestrowane od wdrożenia tej funkcji, bez przechowywania surowych
+identyfikatorów sesji ani adresów IP. Limit widocznych wpisów wyznacza
+`SESSION_HISTORY_DISPLAY_LIMIT`, a `SESSION_HISTORY_RETENTION_DAYS` określa czas
+przechowywania od ostatniej aktywności; worker usuwa starsze dane. Historia jest też częścią eksportu
+konta. Przycisk „Odśwież listę sesji” pobiera aktualny stan z bazy.
+Otwarta prywatna karta utrzymuje strumień zdarzeń z serwerem i po zdalnym
+unieważnieniu własnej sesji natychmiast ukrywa dane oraz przechodzi do
+logowania. Po przerwaniu strumienia sprawdza stan sesji, ale chwilowy błąd
+sieciowy sam w sobie nie wylogowuje użytkownika. Funkcja wymaga jednego procesu
+WWW dla natychmiastowego zdarzenia; połączenie ponowne wykryje unieważnienie
+również po restarcie procesu. Reverse proxy nie może buforować odpowiedzi SSE;
+aplikacja wysyła `X-Accel-Buffering: no`.
+Przed wdrożeniem dopisz oba klucze `SESSION_HISTORY_*` do serwerowego
+`.env_conf`; jednorazowy serwis `migrate` w Compose utworzy tabelę historii.
 Prywatne odpowiedzi mają `Cache-Control: private, no-store`, a powrót przez
 historię przeglądarki po wylogowaniu wymusza ponowne sprawdzenie sesji.
 Podczas zmiany e-maila kod trafia na **nowy** adres, a powiadomienie o żądaniu

@@ -28,6 +28,7 @@ import {
 } from '#controllers/totp_controller'
 import { toDataURL } from 'qrcode'
 import TotpRecoveryDisclosureService from '#services/totp_recovery_disclosure_service'
+import db from '@adonisjs/lucid/services/db'
 
 export default class AccountController {
   async index({ auth, session, view }: HttpContext) {
@@ -37,6 +38,7 @@ export default class AccountController {
     if (!sessions.some((item) => item.current)) {
       sessions.unshift(sessionService.describeCurrent(session))
     }
+    const sessionHistory = await sessionService.history(user.id, sessions)
     const pendingPhone = await new PhoneVerificationService().pending(user.id)
     const secret = session.get(PENDING_TOTP_SECRET_KEY)
     const mode = session.get(PENDING_TOTP_MODE_KEY)
@@ -69,6 +71,13 @@ export default class AccountController {
         createdAtLabel: this.dateLabel(item.createdAt),
         lastSeenAtLabel: this.dateLabel(item.lastSeenAt),
       })),
+      sessionHistory: sessionHistory.map((item) => ({
+        ...item,
+        createdAtLabel: this.dateLabel(item.createdAt),
+        lastSeenAtLabel: this.dateLabel(item.lastSeenAt),
+        endedAtLabel: item.endedAt ? this.dateLabel(item.endedAt) : null,
+        statusLabel: this.sessionEndLabel(item.endReason),
+      })),
       sessionTrackingAvailable: session.supportsTagging(),
       emailMaxLength: env.get('EMAIL_MAX_LENGTH'),
       passwordMaxLength: env.get('PASSWORD_MAX_LENGTH'),
@@ -95,6 +104,11 @@ export default class AccountController {
           )
           .orderBy('observedAt', 'asc')
       : []
+    const sessionHistory = await db
+      .from('user_session_history')
+      .where('user_id', user.id)
+      .select('ip_hash', 'user_agent', 'created_at', 'last_seen_at', 'ended_at', 'end_reason')
+      .orderBy('created_at', 'asc')
     logger.info(
       {
         event: 'account_data_exported',
@@ -123,6 +137,7 @@ export default class AccountController {
       },
       priceWatches: watches.map((watch) => watch.serialize()),
       priceObservations: observations.map((observation) => observation.serialize()),
+      sessionHistory,
     })
   }
 
@@ -302,6 +317,21 @@ export default class AccountController {
         return false
       }
       throw error
+    }
+  }
+
+  private sessionEndLabel(reason: string | null) {
+    switch (reason) {
+      case 'logout':
+        return 'Wylogowano'
+      case 'email_alert':
+        return 'Unieważniono z alertu e-mail'
+      case 'revoked':
+        return 'Unieważniono'
+      case 'revoked_all':
+        return 'Wylogowano wszystkie sesje'
+      default:
+        return 'Wygasła lub zakończona'
     }
   }
 

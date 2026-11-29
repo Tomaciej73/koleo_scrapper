@@ -141,8 +141,8 @@ test.group('New-device login security', (group) => {
         otherPage.waitForURL('**/login'),
         otherPage.getByRole('button', { name: 'Unieważnij tę sesję' }).click(),
       ])
-      await page.goto('/dashboard')
-      assert.include(page.url(), '/login')
+      await page.waitForURL('**/login')
+      assert.notInclude(await page.locator('body').innerText(), 'Wyszukiwanie połączeń')
     } finally {
       await otherContext.close()
     }
@@ -162,7 +162,7 @@ test.group('New-device login security', (group) => {
     await browserContext.loginAs(user)
     await browserContext.setSession({ authVersion: user.authVersion })
     const desktop = await visit('/account')
-    const before = await desktop.locator('.session-item').count()
+    const before = await desktop.locator('#account-sessions .session-item').count()
     assert.isAtLeast(before, 1)
 
     const secondContext = await desktop.context().browser()!.newContext({
@@ -187,9 +187,28 @@ test.group('New-device login security', (group) => {
         phone.getByRole('button', { name: 'Potwierdź i zaloguj się' }).click(),
       ])
       await desktop.reload()
-      assert.equal(await desktop.locator('.session-item').count(), before + 1)
+      assert.equal(await desktop.locator('#account-sessions .session-item').count(), before + 1)
       assert.equal(await desktop.getByText('Ta sesja').count(), 1)
-      assert.include(await desktop.locator('.session-list').innerText(), 'test phone browser')
+      assert.include(
+        await desktop.locator('#account-sessions .session-list').innerText(),
+        'test phone browser'
+      )
+
+      await Promise.all([
+        phone.waitForURL('**/login'),
+        phone.locator('header').getByRole('button', { name: 'Wyloguj', exact: true }).click(),
+      ])
+      await desktop.reload()
+      assert.equal(await desktop.locator('#account-sessions .session-item').count(), before)
+      assert.include(
+        await desktop.locator('#account-session-history').innerText(),
+        'test phone browser'
+      )
+      assert.include(await desktop.locator('#account-session-history').innerText(), 'Wylogowano')
+      assert.notInclude(
+        await desktop.locator('#account-session-history').innerText(),
+        'brak danych'
+      )
     } finally {
       await secondContext.close()
     }

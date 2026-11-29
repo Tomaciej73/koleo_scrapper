@@ -488,8 +488,48 @@ Alpine.data('resendCountdown', function () {
 Alpine.start()
 
 if (document.documentElement.hasAttribute('data-private-page')) {
+  const root = document.documentElement
+  const statusUrl = root.dataset.sessionStatusUrl
+  let redirecting = false
+  let eventSource
+
+  const leavePrivatePage = () => {
+    if (redirecting) return
+    redirecting = true
+    root.classList.add('private-page-hidden')
+    eventSource?.close()
+    window.location.replace(root.dataset.loginUrl)
+  }
+
+  const checkSession = async () => {
+    if (redirecting || !statusUrl) return
+    try {
+      const response = await fetch(statusUrl, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      })
+      if (response.status === 401 || response.redirected) leavePrivatePage()
+    } catch {
+      // A network error is not evidence that the session was revoked.
+    }
+  }
+
+  if (root.dataset.sessionEventsUrl && typeof EventSource !== 'undefined') {
+    eventSource = new EventSource(root.dataset.sessionEventsUrl)
+    eventSource.addEventListener('revoked', leavePrivatePage)
+    eventSource.onerror = () => void checkSession()
+  }
+
+  document.querySelector('[data-logout-form]')?.addEventListener('submit', () => {
+    eventSource?.close()
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void checkSession()
+  })
   window.addEventListener('pagehide', () => {
-    document.documentElement.classList.add('private-page-hidden')
+    eventSource?.close()
+    root.classList.add('private-page-hidden')
   })
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) window.location.reload()

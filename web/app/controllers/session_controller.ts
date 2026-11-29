@@ -228,6 +228,7 @@ export default class SessionController {
       await new TotpRecoveryDisclosureService().onLogout(user.id, session.sessionId)
     }
     await auth.use('web').logout()
+    if (user) await new SessionManagementService().endCurrent(user.id, session.sessionId)
     session.clear()
     return response.redirect().toRoute('session.create')
   }

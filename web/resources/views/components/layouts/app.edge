@@ -12,6 +12,9 @@
 <html
   lang="pl"
   data-private-page
+  data-session-events-url="{{ urlFor('session.events') }}"
+  data-session-status-url="{{ urlFor('session.status') }}"
+  data-login-url="{{ urlFor('session.create') }}"
   data-theme="{{
     request.plainCookie('app_theme', {
       defaultValue: 'light',
@@ -34,7 +37,7 @@
         @!logo({ size: 28 })
         <div class="header__right">
           @!themeToggle()
-          @form({ route: 'session.destroy', method: 'POST' })
+          @form({ route: 'session.destroy', method: 'POST', 'data-logout-form': true })
             <button type="submit" class="btn btn--secondary btn--sm">
               @svg('lucide:log-out', { width: 15, height: 15 })
 

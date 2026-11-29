@@ -44,6 +44,8 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   // Session
   SESSION_DRIVER: Env.schema.enum(['cookie', 'memory', 'database'] as const),
+  SESSION_HISTORY_RETENTION_DAYS: Env.schema.number(),
+  SESSION_HISTORY_DISPLAY_LIMIT: Env.schema.number(),
   NEW_DEVICE_CHALLENGE_ENABLED: Env.schema.boolean(),
   LOGIN_TRUSTED_COOKIE_NAME: Env.schema.string(),
   LOGIN_TRUSTED_DAYS: Env.schema.number(),

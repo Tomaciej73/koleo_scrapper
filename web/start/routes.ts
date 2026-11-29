@@ -44,6 +44,7 @@ const AccountController = () => import('#controllers/account_controller')
 const PhoneController = () => import('#controllers/phone_controller')
 const LoginChallengeController = () => import('#controllers/login_challenge_controller')
 const TotpController = () => import('#controllers/totp_controller')
+const SessionLiveController = () => import('#controllers/session_live_controller')
 
 router.get('/health/live', [HealthController, 'live'])
 router.get('/health/ready', [HealthController, 'ready'])
@@ -108,6 +109,8 @@ router
 
 router
   .group(() => {
+    router.get('/session/events', [SessionLiveController, 'events']).as('session.events')
+    router.get('/session/status', [SessionLiveController, 'status']).as('session.status')
     router.get('/dashboard', [SearchController, 'index']).as('dashboard')
     router
       .get('/stations/search', [StationSearchController, 'index'])

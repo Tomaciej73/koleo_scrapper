@@ -1,0 +1,31 @@
+import SessionManagementService from '#services/session_management_service'
+import type { HttpContext } from '@adonisjs/core/http'
+import { Readable } from 'node:stream'
+
+export default class SessionLiveController {
+  async events({ response, session }: HttpContext) {
+    const manager = new SessionManagementService()
+    const stream = new Readable({ read() {} })
+    let closed = false
+    const revoke = () => {
+      if (closed) return
+      closed = true
+      stream.push('event: revoked\ndata: {}\n\n')
+      stream.push(null)
+    }
+    const unsubscribe = manager.subscribeToRevocation(session.sessionId, revoke)
+    stream.once('close', unsubscribe)
+
+    response.header('Content-Type', 'text/event-stream; charset=utf-8')
+    response.header('Cache-Control', 'private, no-store, max-age=0')
+    response.header('X-Accel-Buffering', 'no')
+    stream.push(': connected\n\n')
+    if (!(await manager.isStored(session.sessionId))) revoke()
+    return response.stream(stream)
+  }
+
+  status({ response }: HttpContext) {
+    response.header('Cache-Control', 'private, no-store, max-age=0')
+    return response.noContent()
+  }
+}

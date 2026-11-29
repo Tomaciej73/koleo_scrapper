@@ -241,3 +241,12 @@ Ostatnia aktualizacja: 2026-11-28
 - [x] Zamiast angielskiego `Unauthorized access` aplikacja przekazuje `Zaloguj się, aby kontynuować.` przy próbie wejścia na chronioną stronę bez sesji. Zachowano oryginalny mechanizm przekierowania i odpowiedzi AdonisJS.
 - [x] Dodano test komunikatu flash i przekierowania do logowania.
 - [x] Lokalnie przeszły lint, typecheck, build i 103/103 testy.
+
+## Historia sesji i wylogowanie otwartej karty (2026-11-28)
+
+- [x] Dodano tabelę historii sesji z czasem logowania, ostatniej aktywności i zakończenia oraz przyczyną. Przechowuje skróty identyfikatora sesji i adresu IP, nie wartości surowe; usunięcie konta usuwa historię.
+- [x] W ustawieniach konta pokazują się osobno aktywne i wcześniejsze sesje. Eksport danych obejmuje historię; worker usuwa wpisy po czasie `SESSION_HISTORY_RETENTION_DAYS`, a widok ogranicza `SESSION_HISTORY_DISPLAY_LIMIT`.
+- [x] Otwarta karta korzysta ze strumienia zdarzeń SSE i po unieważnieniu sesji przez link e-mail ukrywa prywatny widok oraz przechodzi do logowania bez odświeżania. Po utracie połączenia dodatkowo weryfikuje sesję.
+- [x] Test dwóch przeglądarek potwierdził automatyczne przejście do logowania po zdalnym unieważnieniu oraz przeniesienie wylogowanego telefonu z listy aktywnych do historii. Test przeszedł także z `SESSION_DRIVER=database`.
+- [x] Lokalnie przeszły lint, typecheck, build i 103/103 testy aplikacji.
+- [ ] Przed wdrożeniem dopisać `SESSION_HISTORY_RETENTION_DAYS=90` i `SESSION_HISTORY_DISPLAY_LIMIT=20` do produkcyjnego `.env_conf` na VPS, uruchomić nową migrację i wdrożyć obraz. Następnie sprawdzić strumień SSE za produkcyjnym Nginx i dwie prawdziwe przeglądarki. Poprzednich, już usuniętych sesji nie da się odtworzyć.

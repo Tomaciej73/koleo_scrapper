@@ -244,10 +244,32 @@ test.group('Operational resilience', (group) => {
       updatedAt: old,
     })
 
+    await db.table('user_session_history').insert([
+      {
+        user_id: user.id,
+        session_hash: 'a'.repeat(24),
+        ip_hash: 'b'.repeat(24),
+        user_agent: 'Stare urządzenie',
+        created_at: old.toSQL()!,
+        last_seen_at: old.toSQL()!,
+      },
+      {
+        user_id: user.id,
+        session_hash: 'c'.repeat(24),
+        ip_hash: 'd'.repeat(24),
+        user_agent: 'Nowe urządzenie',
+        created_at: DateTime.utc().toSQL()!,
+        last_seen_at: DateTime.utc().toSQL()!,
+      },
+    ])
+
     const result = await new OperationalRetentionService().pruneExpired()
     assert.equal(result.alertOutbox, 1)
     assert.equal(result.passwordResetDeliveries, 1)
+    assert.equal(result.userSessionHistory, 1)
     assert.isNull(await AlertOutbox.find(outbox.id))
     assert.isNull(await PasswordResetDelivery.find(delivery.id))
+    const remainingHistory = await db.from('user_session_history').where('user_id', user.id)
+    assert.lengthOf(remainingHistory, 1)
   })
 })

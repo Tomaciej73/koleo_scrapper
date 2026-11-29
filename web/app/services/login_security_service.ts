@@ -271,7 +271,7 @@ export default class LoginSecurityService {
     if (!sessionId) return null
     const { default: SessionManagementService } =
       await import('#services/session_management_service')
-    await new SessionManagementService().destroyOwned(row.user_id, sessionId)
+    await new SessionManagementService().destroyOwned(row.user_id, sessionId, 'email_alert')
     const consumed = await db.transaction(async (trx) => {
       const deleted = await trx
         .from('login_alert_tokens')
