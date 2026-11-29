@@ -51,27 +51,34 @@
   @end
 </section>
 
-<details class="account-section session-history" id="account-session-history" data-session-history>
-  <summary class="session-history__summary">
+<section class="account-section session-history">
+  <div>
     <span class="eyebrow">Bezpieczeństwo</span>
     <h2>Historia sesji</h2>
-    <p>Ostatnie zakończone logowania (maksymalnie {{ sessionHistoryDisplayLimit }}). Rozwiń, aby je zobaczyć.</p>
-  </summary>
-  @if(sessionHistory.length === 0)
-    <p class="account-muted">Brak zakończonych sesji w historii.</p>
-  @else
-    <div class="session-list session-list--scroll">
-      @each(item in sessionHistory)
-        <article class="session-item">
-          <div class="session-item__icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></div>
-          <div class="session-item__body">
-            <strong>{{ item.userAgent }}</strong>
-            <span>{{ item.statusLabel }}{{ item.endedAtLabel ? `: ${item.endedAtLabel}` : '' }}</span>
-            <span>Logowanie: {{ item.createdAtLabel }} · ostatnia aktywność: {{ item.lastSeenAtLabel }}</span>
-            <span>Identyfikator {{ item.displayId }}</span>
-          </div>
-        </article>
-      @end
-    </div>
-  @end
-</details>
+    <p>Ostatnie zakończone logowania (maksymalnie {{ sessionHistoryDisplayLimit }}).</p>
+  </div>
+  <details id="account-session-history" data-session-history>
+    <summary class="btn btn--secondary session-history__toggle">
+      <span class="session-history__show">Pokaż historię ({{ sessionHistory.length }})</span>
+      <span class="session-history__hide">Ukryj historię</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    @if(sessionHistory.length === 0)
+      <p class="account-muted">Brak zakończonych sesji w historii.</p>
+    @else
+      <div class="session-list session-list--scroll">
+        @each(item in sessionHistory)
+          <article class="session-item">
+            <div class="session-item__icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></div>
+            <div class="session-item__body">
+              <strong>{{ item.userAgent }}</strong>
+              <span>{{ item.statusLabel }}{{ item.endedAtLabel ? `: ${item.endedAtLabel}` : '' }}</span>
+              <span>Logowanie: {{ item.createdAtLabel }} · ostatnia aktywność: {{ item.lastSeenAtLabel }}</span>
+              <span>Identyfikator {{ item.displayId }}</span>
+            </div>
+          </article>
+        @end
+      </div>
+    @end
+  </details>
+</section>

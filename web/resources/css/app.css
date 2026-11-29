@@ -1160,16 +1160,78 @@ input {
   overflow-y: auto;
   padding-right: 4px;
 }
-.session-history__summary {
+.session-history__toggle {
+  width: fit-content;
   cursor: pointer;
-  list-style-position: inside;
+  list-style: none;
 }
-.session-history__summary h2 {
+.session-history__toggle::-webkit-details-marker {
+  display: none;
+}
+.session-history__toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.session-history__toggle svg {
+  transition: transform 0.2s ease;
+}
+.session-history__hide,
+.session-history details[open] .session-history__show {
+  display: none;
+}
+.session-history details[open] .session-history__hide {
   display: inline;
-  margin-left: 6px;
 }
-.session-history__summary p {
-  margin-top: 8px;
+.session-history details[open] .session-history__toggle svg {
+  transform: rotate(180deg);
+}
+.session-history details > .session-list,
+.session-history details > .account-muted {
+  margin-top: 14px;
+}
+
+.confirm-delete-dialog {
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+}
+.confirm-delete-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+.confirm-delete-dialog__content {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 28px;
+  text-align: center;
+}
+.confirm-delete-dialog__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--danger-soft);
+  color: #dc2626;
+}
+.confirm-delete-dialog h3 {
+  font-size: 19px;
+}
+.confirm-delete-dialog p {
+  color: var(--muted);
+}
+.confirm-delete-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
 }
 
 .session-item {

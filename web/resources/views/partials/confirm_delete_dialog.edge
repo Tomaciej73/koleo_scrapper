@@ -1,0 +1,20 @@
+<dialog class="confirm-delete-dialog" x-ref="confirmDialog" aria-label="Potwierdzenie usunięcia">
+  <div class="confirm-delete-dialog__content">
+    <span class="confirm-delete-dialog__icon" aria-hidden="true">
+      @svg('lucide:triangle-alert', { width: 24, height: 24 })
+    </span>
+    <h3>Potwierdź usunięcie</h3>
+    <p x-text="$root.dataset.confirm"></p>
+    <div class="confirm-delete-dialog__actions">
+      <button type="button" class="btn btn--secondary" x-on:click="cancelConfirmation()" autofocus>
+        Anuluj
+      </button>
+      <button
+        type="button"
+        class="btn btn--danger"
+        x-on:click="confirmSubmission()"
+        x-text="$root.dataset.confirmAction || 'Usuń'"
+      ></button>
+    </div>
+  </div>
+</dialog>

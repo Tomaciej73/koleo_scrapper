@@ -477,6 +477,7 @@
                 'x-data': 'submittingForm',
                 'x-on:submit': 'handleSubmit($event)',
                 'data-confirm': 'Czy na pewno usunąć tę obserwację i całą jej historię cen?',
+                'data-confirm-action': 'Usuń obserwację',
               })
                 <button
                   type="submit"
@@ -487,6 +488,7 @@
                 >
                   @svg('lucide:trash-2', { width: 16, height: 16 })
                 </button>
+                @include('partials/confirm_delete_dialog')
               @end
             </div>
           </article>

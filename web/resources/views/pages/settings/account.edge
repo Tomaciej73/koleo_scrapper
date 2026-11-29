@@ -439,6 +439,7 @@
           class: 'account-form',
           'x-data': 'submittingForm',
           'data-confirm': 'Czy na pewno trwale usunąć konto?',
+          'data-confirm-action': 'Usuń konto na zawsze',
           'x-on:submit': 'handleSubmit($event)',
         })
           <input type="hidden" name="accountAction" value="delete" />
@@ -461,6 +462,7 @@
             @svg('lucide:trash-2', { width: 16, height: 16 })
             Usuń konto na zawsze
           </button>
+          @include('partials/confirm_delete_dialog')
         @end
       </details>
     </section>

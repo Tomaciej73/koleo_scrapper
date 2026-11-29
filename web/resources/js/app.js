@@ -339,14 +339,36 @@ Alpine.data('connectionResults', function () {
 Alpine.data('submittingForm', function () {
   return {
     submitting: false,
+    confirmed: false,
+    pendingSubmitter: null,
 
     handleSubmit(event) {
-      const message = this.$root.dataset.confirm
-      if (message && !window.confirm(message)) {
+      if (this.submitting) {
         event.preventDefault()
         return
       }
+      const message = this.$root.dataset.confirm
+      if (message && !this.confirmed) {
+        event.preventDefault()
+        this.pendingSubmitter = event.submitter
+        this.$refs.confirmDialog.showModal()
+        return
+      }
+      this.confirmed = false
       this.submitting = true
+    },
+
+    cancelConfirmation() {
+      this.$refs.confirmDialog.close()
+      this.pendingSubmitter = null
+    },
+
+    confirmSubmission() {
+      this.$refs.confirmDialog.close()
+      this.confirmed = true
+      this.$root.requestSubmit(this.pendingSubmitter || undefined)
+      if (!this.submitting) this.confirmed = false
+      this.pendingSubmitter = null
     },
   }
 })
