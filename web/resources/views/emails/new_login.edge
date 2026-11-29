@@ -3,7 +3,7 @@
   preheader: 'Nowa przeglądarka uzyskała dostęp do konta',
 })
   <p>Do Twojego konta zalogowano się z nowej przeglądarki:</p>
-  <p style="padding: 14px; background: #f1f5f5; overflow-wrap: anywhere;">{{ userAgent }}</p>
+  @include('emails/partials/security_context')
   <p>Jeśli to Ty, nie musisz nic robić. Jeśli nie, unieważnij tę sesję i zmień hasło.</p>
   <p>
     <a

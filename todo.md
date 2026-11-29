@@ -250,3 +250,12 @@ Ostatnia aktualizacja: 2026-11-28
 - [x] Test dwóch przeglądarek potwierdził automatyczne przejście do logowania po zdalnym unieważnieniu oraz przeniesienie wylogowanego telefonu z listy aktywnych do historii. Test przeszedł także z `SESSION_DRIVER=database`.
 - [x] Lokalnie przeszły lint, typecheck, build i 103/103 testy aplikacji.
 - [ ] Przed wdrożeniem dopisać `SESSION_HISTORY_RETENTION_DAYS=90` i `SESSION_HISTORY_DISPLAY_LIMIT=20` do produkcyjnego `.env_conf` na VPS, uruchomić nową migrację i wdrożyć obraz. Następnie sprawdzić strumień SSE za produkcyjnym Nginx i dwie prawdziwe przeglądarki. Poprzednich, już usuniętych sesji nie da się odtworzyć.
+
+## Aktualizacja sesji i szczegóły w e-mailach bezpieczeństwa (2026-11-29)
+
+- [x] Panel aktywnych i zakończonych sesji pobiera HTML osobnym chronionym endpointem; zdarzenia SSE o zmianie sesji aktualizują go bez przeładowania całego konta. Ręczny przycisk, powrót do karty i ponowne połączenie także odświeżają panel.
+- [x] Powiadomienia o nowej przeglądarce i wrażliwych zmianach konta zawierają czas, IP oraz przeglądarkę. Opcjonalna lokalna baza GeoLite2 City dostarcza przybliżone miasto i kraj bez wysyłania IP do zewnętrznej usługi.
+- [x] Test przeglądarkowy sprawdza pojawienie się i zniknięcie drugiej sesji bez `reload()`; testy wiadomości sprawdzają pola IP i lokalizacji.
+- [x] Lokalnie przeszły lint, typecheck, build i 104/104 testy offline oraz przeglądarkowe. Testy logowania i sesji przeszły też z `SESSION_DRIVER=database`.
+- [ ] Na VPS ustawić `GEOIP_CITY_DB_PATH` i umieścić aktualną bazę MMDB w trwałym woluminie, jeśli potrzebna jest lokalizacja. Bez niej e-mail pokaże „Niedostępna”.
+- [ ] Na VPS zweryfikować rzeczywisty adres bramy Docker i ustawić **tylko ten adres** w `TRUSTED_PROXIES`; sprawdzić w e-mailu, czy IP nie jest adresem wewnętrznym. Przetestować SSE za produkcyjnym Nginx na dwóch urządzeniach.

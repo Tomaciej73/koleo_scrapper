@@ -437,18 +437,20 @@ eksport danych, trwale usunąć konto oraz przeglądać i unieważniać aktywne
 sesje. Lista sesji wymaga `SESSION_DRIVER=database` (zalecane w produkcji) albo
 `memory` w testach. Dane sesji w tabeli `sessions` są szyfrowane kluczem
 aplikacji. Przejście z wcześniejszego store'a `cookie` jednorazowo wyloguje
-dotychczasowe sesje. Lista aktywnych sesji pokazuje zalogowane urządzenia po
-odświeżeniu ustawień konta. Oddzielna historia pokazuje zakończone sesje
+dotychczasowe sesje. Lista aktywnych sesji aktualizuje się bez przeładowania strony
+po logowaniu, wylogowaniu i unieważnieniu sesji w innych kartach lub urządzeniach.
+Przycisk „Odśwież teraz”, powrót do karty i ponowne połączenie SSE również
+pobierają aktualny panel. Oddzielna historia pokazuje zakończone sesje
 zarejestrowane od wdrożenia tej funkcji, bez przechowywania surowych
 identyfikatorów sesji ani adresów IP. Limit widocznych wpisów wyznacza
 `SESSION_HISTORY_DISPLAY_LIMIT`, a `SESSION_HISTORY_RETENTION_DAYS` określa czas
 przechowywania od ostatniej aktywności; worker usuwa starsze dane. Historia jest też częścią eksportu
-konta. Przycisk „Odśwież listę sesji” pobiera aktualny stan z bazy.
+konta.
 Otwarta prywatna karta utrzymuje strumień zdarzeń z serwerem i po zdalnym
 unieważnieniu własnej sesji natychmiast ukrywa dane oraz przechodzi do
 logowania. Po przerwaniu strumienia sprawdza stan sesji, ale chwilowy błąd
-sieciowy sam w sobie nie wylogowuje użytkownika. Funkcja wymaga jednego procesu
-WWW dla natychmiastowego zdarzenia; połączenie ponowne wykryje unieważnienie
+sieciowy sam w sobie nie wylogowuje użytkownika. Natychmiastowe zdarzenie wymaga
+jednego procesu WWW; połączenie ponowne wykryje unieważnienie
 również po restarcie procesu. Reverse proxy nie może buforować odpowiedzi SSE;
 aplikacja wysyła `X-Accel-Buffering: no`.
 Przed wdrożeniem dopisz oba klucze `SESSION_HISTORY_*` do serwerowego
@@ -474,6 +476,19 @@ skrót. Zmiana sieci lub VPN sama w sobie nie wywołuje kodu. Zaufanie wygasa po
 z przyciskiem „To nie ja”; link otwiera stronę potwierdzenia unieważnienia
 wskazanej sesji i jest jednorazowy. Po podejrzanym logowaniu należy też zmienić
 hasło. Unieważnienie sesji z ustawień oraz reset hasła usuwają związane zaufanie.
+
+Alert o nowej przeglądarce oraz wiadomości o zmianie e-maila, TOTP, numeru
+telefonu, hasła i usunięciu konta pokazują czas, adres IP i przeglądarkę.
+Lokalizacja jest wyłącznie przybliżona. Aplikacja może odczytać ją z lokalnej
+bazy GeoLite2 City MMDB po ustawieniu `GEOIP_CITY_DB_PATH` w `.env_conf`;
+ścieżka względna jest liczona od katalogu aplikacji WWW. Bazy nie ma w obrazie
+ani repozytorium. Pobierz ją z
+[MaxMind GeoLite](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/)
+na własnym koncie, umieść w trwałym woluminie danych i aktualizuj zgodnie z
+[instrukcją MaxMind](https://dev.maxmind.com/geoip/updating-databases/).
+Bez bazy e-mail nadal pokazuje IP, a lokalizację jako „Niedostępna”.
+Odczyt jest lokalny: IP nie trafia do zewnętrznej usługi geolokalizacji.
+Miasto może być błędne, szczególnie dla VPN i sieci komórkowych.
 
 W ustawieniach konta można opcjonalnie włączyć TOTP (Google Authenticator lub
 inna aplikacja zgodna z RFC 6238). Po włączeniu kod TOTP jest wymagany przy
@@ -564,6 +579,11 @@ Adonis ufa nagłówkom `X-Forwarded-*` wyłącznie od adresów wymienionych w
 `TRUSTED_PROXIES`. Nie ustawiaj `0.0.0.0/0`, `::/0` ani trybu ufającego wszystkim.
 Compose wiąże port aplikacji z `PUBLISHED_HOST=127.0.0.1`, dlatego ruch z
 Internetu musi przejść przez Nginx.
+Przy Nginx na hoście i WWW w Dockerze połączenie do kontenera może pochodzić
+z adresu bramy sieci Docker, a nie z `loopback`. Wtedy dopisz **dokładny adres
+tej bramy** do `TRUSTED_PROXIES` na serwerze; inaczej e-maile bezpieczeństwa
+pokażą adres wewnętrzny zamiast IP klienta. Nie ufaj całemu Internetowi ani
+nagłówkom klienta bez zaufanego reverse proxy.
 
 Minimalna konfiguracja Nginx (podmień nazwę hosta i ścieżki certyfikatów):
 

@@ -29,16 +29,12 @@ import {
 import { toDataURL } from 'qrcode'
 import TotpRecoveryDisclosureService from '#services/totp_recovery_disclosure_service'
 import db from '@adonisjs/lucid/services/db'
+import SecurityMailContextService from '#services/security_mail_context_service'
 
 export default class AccountController {
   async index({ auth, session, view }: HttpContext) {
     const user = auth.getUserOrFail()
-    const sessionService = new SessionManagementService()
-    const sessions = await sessionService.list(user.id, session.sessionId)
-    if (!sessions.some((item) => item.current)) {
-      sessions.unshift(sessionService.describeCurrent(session))
-    }
-    const sessionHistory = await sessionService.history(user.id, sessions)
+    const sessionData = await this.sessionViewData(user.id, session)
     const pendingPhone = await new PhoneVerificationService().pending(user.id)
     const secret = session.get(PENDING_TOTP_SECRET_KEY)
     const mode = session.get(PENDING_TOTP_MODE_KEY)
@@ -66,19 +62,7 @@ export default class AccountController {
       user,
       smsEnabled: SmsGatewayService.configured(),
       pendingPhone: pendingPhone?.phone_number ?? null,
-      sessions: sessions.map((item) => ({
-        ...item,
-        createdAtLabel: this.dateLabel(item.createdAt),
-        lastSeenAtLabel: this.dateLabel(item.lastSeenAt),
-      })),
-      sessionHistory: sessionHistory.map((item) => ({
-        ...item,
-        createdAtLabel: this.dateLabel(item.createdAt),
-        lastSeenAtLabel: this.dateLabel(item.lastSeenAt),
-        endedAtLabel: item.endedAt ? this.dateLabel(item.endedAt) : null,
-        statusLabel: this.sessionEndLabel(item.endReason),
-      })),
-      sessionTrackingAvailable: session.supportsTagging(),
+      ...sessionData,
       emailMaxLength: env.get('EMAIL_MAX_LENGTH'),
       passwordMaxLength: env.get('PASSWORD_MAX_LENGTH'),
       pendingTotpSecret: pendingTotpValid && mode === 'manual' ? secret : null,
@@ -91,6 +75,14 @@ export default class AccountController {
       loginChallengeTtlMinutes: env.get('LOGIN_CHALLENGE_TTL_MINUTES'),
       totpIssuer: env.get('MAIL_FROM_NAME'),
     })
+  }
+
+  async sessions({ auth, session, view }: HttpContext) {
+    const user = auth.getUserOrFail()
+    return view.render(
+      'partials/account_session_panel',
+      await this.sessionViewData(user.id, session)
+    )
   }
 
   async export({ auth, request, response, logger }: HttpContext) {
@@ -208,7 +200,10 @@ export default class AccountController {
       )
     }
     try {
-      await new NotificationService().sendEmailChangeRequested(user.email)
+      await new NotificationService().sendEmailChangeRequested(
+        user.email,
+        await new SecurityMailContextService().describe(request)
+      )
     } catch (error) {
       logger.warn(
         { err: error, event: 'account_email_change_notice_failed', userId: user.id },
@@ -251,6 +246,18 @@ export default class AccountController {
     await auth.use('web').logout()
     await user.delete()
     session.clear()
+    try {
+      await new NotificationService().sendAccountSecurityNotice(
+        user.email,
+        'account_deleted',
+        await new SecurityMailContextService().describe(request)
+      )
+    } catch (error) {
+      logger.error(
+        { err: error, event: 'account_deleted_notice_failed', userId: user.id },
+        'Nie udało się wysłać potwierdzenia usunięcia konta'
+      )
+    }
     return response.redirect().toRoute('home')
   }
 
@@ -317,6 +324,28 @@ export default class AccountController {
         return false
       }
       throw error
+    }
+  }
+
+  private async sessionViewData(userId: number, session: HttpContext['session']) {
+    const manager = new SessionManagementService()
+    const sessions = await manager.list(userId, session.sessionId)
+    if (!sessions.some((item) => item.current)) sessions.unshift(manager.describeCurrent(session))
+    const history = await manager.history(userId, sessions)
+    return {
+      sessions: sessions.map((item) => ({
+        ...item,
+        createdAtLabel: this.dateLabel(item.createdAt),
+        lastSeenAtLabel: this.dateLabel(item.lastSeenAt),
+      })),
+      sessionHistory: history.map((item) => ({
+        ...item,
+        createdAtLabel: this.dateLabel(item.createdAt),
+        lastSeenAtLabel: this.dateLabel(item.lastSeenAt),
+        endedAtLabel: item.endedAt ? this.dateLabel(item.endedAt) : null,
+        statusLabel: this.sessionEndLabel(item.endReason),
+      })),
+      sessionTrackingAvailable: session.supportsTagging(),
     }
   }
 

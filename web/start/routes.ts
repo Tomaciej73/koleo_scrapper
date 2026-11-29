@@ -124,6 +124,7 @@ router
       .use(searchUserThrottle)
     router.get('/favorites', [PriceWatchesController, 'index']).as('price_watches.index')
     router.get('/account', [AccountController, 'index']).as('account.index')
+    router.get('/account/sessions', [AccountController, 'sessions']).as('account.sessions.index')
     router
       .post('/account/totp/begin', [TotpController, 'begin'])
       .as('account.totp.begin')

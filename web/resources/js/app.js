@@ -492,6 +492,9 @@ if (document.documentElement.hasAttribute('data-private-page')) {
   const statusUrl = root.dataset.sessionStatusUrl
   let redirecting = false
   let eventSource
+  const sessionPanel = document.getElementById('account-session-panel')
+  let refreshingSessions = false
+  let refreshSessionsAgain = false
 
   const leavePrivatePage = () => {
     if (redirecting) return
@@ -515,17 +518,57 @@ if (document.documentElement.hasAttribute('data-private-page')) {
     }
   }
 
+  const refreshSessions = async () => {
+    if (redirecting || !sessionPanel?.dataset.sessionListUrl) return
+    if (refreshingSessions) {
+      refreshSessionsAgain = true
+      return
+    }
+    refreshingSessions = true
+    try {
+      const response = await fetch(sessionPanel.dataset.sessionListUrl, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'text/html' },
+      })
+      if (response.status === 401 || response.redirected) {
+        leavePrivatePage()
+      } else if (response.ok) {
+        sessionPanel.innerHTML = await response.text()
+      }
+    } catch {
+      // Keep the last known list visible when the network is temporarily unavailable.
+    } finally {
+      refreshingSessions = false
+      if (refreshSessionsAgain) {
+        refreshSessionsAgain = false
+        void refreshSessions()
+      }
+    }
+  }
+
   if (root.dataset.sessionEventsUrl && typeof EventSource !== 'undefined') {
     eventSource = new EventSource(root.dataset.sessionEventsUrl)
     eventSource.addEventListener('revoked', leavePrivatePage)
+    eventSource.addEventListener('sessions-changed', () => void refreshSessions())
+    eventSource.onopen = () => void refreshSessions()
     eventSource.onerror = () => void checkSession()
   }
+
+  sessionPanel?.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('[data-refresh-sessions]')) {
+      void refreshSessions()
+    }
+  })
 
   document.querySelector('[data-logout-form]')?.addEventListener('submit', () => {
     eventSource?.close()
   })
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) void checkSession()
+    if (!document.hidden) {
+      void checkSession()
+      void refreshSessions()
+    }
   })
   window.addEventListener('pagehide', () => {
     eventSource?.close()

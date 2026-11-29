@@ -6,6 +6,8 @@ import { phoneRemoveValidator, phoneRequestValidator, phoneVerifyValidator } fro
 import type { HttpContext } from '@adonisjs/core/http'
 import { errors as authErrors } from '@adonisjs/auth'
 import db from '@adonisjs/lucid/services/db'
+import NotificationService, { type AccountSecurityAction } from '#services/notification_service'
+import SecurityMailContextService from '#services/security_mail_context_service'
 
 export default class PhoneController {
   async request({ auth, request, response, session, logger }: HttpContext) {
@@ -47,6 +49,9 @@ export default class PhoneController {
             : 'Wysłaliśmy kod potwierdzający na podany numer.'
           : `Poczekaj ${result.retryAfterSeconds} s przed ponowną wysyłką kodu.`
       )
+      if (result.sent) {
+        await this.notifySecurityChange(user, 'phone_change_requested', request, logger)
+      }
     } catch (error) {
       logger.error(
         { err: error, event: 'phone_verification_delivery_failed', userId: user.id },
@@ -89,6 +94,7 @@ export default class PhoneController {
           ? 'Nowy numer został potwierdzony. Alerty SMS będą wysyłane na niego.'
           : 'Numer telefonu został potwierdzony. Możesz wybrać alerty SMS.'
       )
+      await this.notifySecurityChange(user, 'phone_changed', request, logger)
     } else {
       const message =
         {
@@ -134,6 +140,7 @@ export default class PhoneController {
         .update({ status: 'failed', last_error: 'Numer telefonu został usunięty.' })
     })
     logger.info({ event: 'phone_removed', userId: user.id }, 'Usunięto potwierdzony numer telefonu')
+    await this.notifySecurityChange(user, 'phone_removed', request, logger)
     session.flash('success', 'Numer telefonu usunięto. Obserwacje przestawiono na e-mail.')
     return response.redirect().toRoute('account.index')
   }
@@ -145,6 +152,26 @@ export default class PhoneController {
     } catch (error) {
       if (error instanceof authErrors.E_INVALID_CREDENTIALS) return false
       throw error
+    }
+  }
+
+  private async notifySecurityChange(
+    user: User,
+    action: AccountSecurityAction,
+    request: HttpContext['request'],
+    logger: HttpContext['logger']
+  ) {
+    try {
+      await new NotificationService().sendAccountSecurityNotice(
+        user.email,
+        action,
+        await new SecurityMailContextService().describe(request)
+      )
+    } catch (error) {
+      logger.error(
+        { err: error, event: 'account_security_notice_failed', userId: user.id, action },
+        'Nie udało się wysłać powiadomienia o zmianie danych konta'
+      )
     }
   }
 }

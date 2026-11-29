@@ -3,7 +3,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { Readable } from 'node:stream'
 
 export default class SessionLiveController {
-  async events({ response, session }: HttpContext) {
+  async events({ auth, response, session }: HttpContext) {
     const manager = new SessionManagementService()
     const stream = new Readable({ read() {} })
     let closed = false
@@ -14,7 +14,14 @@ export default class SessionLiveController {
       stream.push(null)
     }
     const unsubscribe = manager.subscribeToRevocation(session.sessionId, revoke)
-    stream.once('close', unsubscribe)
+    const unsubscribeChanges = manager.subscribeToSessionChange(auth.getUserOrFail().id, () => {
+      if (!closed) stream.push('event: sessions-changed\ndata: {}\n\n')
+    })
+    stream.once('close', () => {
+      closed = true
+      unsubscribe()
+      unsubscribeChanges()
+    })
 
     response.header('Content-Type', 'text/event-stream; charset=utf-8')
     response.header('Cache-Control', 'private, no-store, max-age=0')

@@ -55,6 +55,8 @@ test.group('New-device login security', (group) => {
     ])
     assert.lengthOf(fakeMailer.messages.sent(), 2)
     const alertText = String(fakeMailer.messages.sent()[1].nodeMailerMessage.text)
+    assert.include(alertText, 'Adres IP:')
+    assert.include(alertText, 'Przybliżona lokalizacja IP:')
     const revokeUrl = new URL(alertText.match(/https?:\/\/\S+/)?.[0] ?? '')
     await page.goto(`${revokeUrl.pathname}${revokeUrl.search}`)
     const revokeText = await page.locator('body').innerText()
@@ -148,7 +150,7 @@ test.group('New-device login security', (group) => {
     }
   })
 
-  test('lists both active browser sessions after the account page is refreshed', async ({
+  test('updates the session list after another browser logs in and out without reloading', async ({
     browserContext,
     visit,
     assert,
@@ -186,7 +188,12 @@ test.group('New-device login security', (group) => {
         phone.waitForURL('**/dashboard'),
         phone.getByRole('button', { name: 'Potwierdź i zaloguj się' }).click(),
       ])
-      await desktop.reload()
+      await desktop
+        .locator('#account-sessions .session-item')
+        .filter({
+          hasText: 'test phone browser',
+        })
+        .waitFor({ state: 'visible' })
       assert.equal(await desktop.locator('#account-sessions .session-item').count(), before + 1)
       assert.equal(await desktop.getByText('Ta sesja').count(), 1)
       assert.include(
@@ -198,8 +205,19 @@ test.group('New-device login security', (group) => {
         phone.waitForURL('**/login'),
         phone.locator('header').getByRole('button', { name: 'Wyloguj', exact: true }).click(),
       ])
-      await desktop.reload()
+      await desktop
+        .locator('#account-sessions .session-item')
+        .filter({
+          hasText: 'test phone browser',
+        })
+        .waitFor({ state: 'detached' })
       assert.equal(await desktop.locator('#account-sessions .session-item').count(), before)
+      await desktop
+        .locator('#account-session-history .session-item')
+        .filter({
+          hasText: 'test phone browser',
+        })
+        .waitFor({ state: 'visible' })
       assert.include(
         await desktop.locator('#account-session-history').innerText(),
         'test phone browser'

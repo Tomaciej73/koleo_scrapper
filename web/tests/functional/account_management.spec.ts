@@ -51,6 +51,14 @@ test.group('Account management', (group) => {
     account.assertTextIncludes('Aktywne sesje')
     account.assertTextIncludes('Ta sesja')
 
+    const sessions = await client
+      .get('/account/sessions')
+      .withSession({ authVersion: user.authVersion })
+      .loginAs(user)
+    sessions.assertStatus(200)
+    sessions.assertTextIncludes('Aktywne sesje')
+    sessions.assertTextIncludes('Historia sesji')
+
     const exported = await client
       .get('/account/export')
       .withSession({ authVersion: user.authVersion })
@@ -115,6 +123,8 @@ test.group('Account management', (group) => {
     assert.lengthOf(sentMessages, 2)
     sentMessages[0].assertTo('new-address@example.test')
     sentMessages[1].assertTo('old-address@example.test')
+    assert.include(String(sentMessages[1].nodeMailerMessage.text), 'Adres IP:')
+    assert.include(String(sentMessages[1].nodeMailerMessage.text), 'Przybliżona lokalizacja IP:')
     const code = String(sentMessages[0].nodeMailerMessage.text).match(/\b\d{6}\b/)?.[0]
     assert.match(code ?? '', /^\d{6}$/)
 

@@ -12,6 +12,7 @@ import { DateTime } from 'luxon'
 import SessionManagementService from '#services/session_management_service'
 import LoginSecurityService from '#services/login_security_service'
 import TotpRecoveryDisclosureService from '#services/totp_recovery_disclosure_service'
+import type { SecurityMailContext } from '#services/security_mail_context_service'
 
 export type PasswordResetResult = 'reset' | 'invalid'
 
@@ -83,7 +84,11 @@ export default class PasswordResetService {
     )
   }
 
-  async reset(token: string, password: string): Promise<PasswordResetResult> {
+  async reset(
+    token: string,
+    password: string,
+    securityContext?: SecurityMailContext
+  ): Promise<PasswordResetResult> {
     if (!this.validTokenFormat(token)) {
       return 'invalid'
     }
@@ -125,7 +130,7 @@ export default class PasswordResetService {
     await new TotpRecoveryDisclosureService().clear(user.id)
 
     try {
-      await new NotificationService().sendPasswordChanged(user.email)
+      await new NotificationService().sendPasswordChanged(user.email, securityContext)
     } catch (error) {
       logger.error(
         { err: error, userId: user.id },

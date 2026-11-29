@@ -10,6 +10,7 @@ import db from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { DateTime } from 'luxon'
+import SecurityMailContextService from '#services/security_mail_context_service'
 
 export const PENDING_LOGIN_CHALLENGE_KEY = 'pendingLoginChallengeId'
 const ALERT_ENCRYPTION_PURPOSE = 'new-login-alert-session'
@@ -242,7 +243,7 @@ export default class LoginSecurityService {
     url.searchParams.set('token', token)
     await new NotificationService().sendNewLoginAlert(
       user.email,
-      SecurityEventService.safeText(request.header('user-agent') ?? 'Nieznana przeglądarka', 160),
+      await new SecurityMailContextService().describe(request),
       url.toString(),
       env.get('LOGIN_ALERT_ACTION_TTL_MINUTES')
     )

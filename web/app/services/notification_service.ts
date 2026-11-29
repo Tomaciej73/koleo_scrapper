@@ -6,6 +6,7 @@ import mail from '@adonisjs/mail/services/main'
 import type { CzkExchangeRate } from '#services/nbp_exchange_rate_service'
 import { formatPrice, formatPriceWithConversion } from '#services/price_format_service'
 import SmsGatewayService from '#services/sms_gateway_service'
+import type { SecurityMailContext } from '#services/security_mail_context_service'
 
 export interface NotificationResult {
   delivered: boolean
@@ -13,11 +14,46 @@ export interface NotificationResult {
 }
 
 export type PriceAlertReason = 'price_change' | 'target_reached' | 'exchange_rate_target_reached'
+export type AccountSecurityAction =
+  'phone_change_requested' | 'phone_changed' | 'phone_removed' | 'email_changed' | 'account_deleted'
 
 export default class NotificationService {
+  async sendAccountSecurityNotice(
+    recipient: string,
+    action: AccountSecurityAction,
+    securityContext: SecurityMailContext
+  ): Promise<NotificationResult> {
+    if (!(env.get('MAIL_ENABLED') ?? false))
+      return { delivered: false, reason: 'Powiadomienia e-mail są wyłączone.' }
+    const messageText = {
+      phone_change_requested: 'Rozpoczęto dodanie lub zmianę numeru telefonu do alertów SMS.',
+      phone_changed: 'Potwierdzono nowy numer telefonu do alertów SMS.',
+      phone_removed: 'Usunięto numer telefonu do alertów SMS.',
+      email_changed: 'Potwierdzono zmianę adresu e-mail konta.',
+      account_deleted: 'Konto zostało usunięte.',
+    }[action]
+    await this.sendMail(() =>
+      mail.send((message) => {
+        message
+          .to(recipient)
+          .subject('Zmiana danych konta - Koleo Watch')
+          .text(
+            `${messageText}\n${this.securityContextText(securityContext)}\nJeśli to nie Ty, niezwłocznie zmień hasło do konta lub skontaktuj się z administratorem.`
+          )
+          .htmlView('emails/account_security_notice', {
+            messageText,
+            securityContext,
+            securityTimezone: env.get('APP_TIMEZONE'),
+          })
+      })
+    )
+    return { delivered: true }
+  }
+
   async sendTwoFactorChanged(
     recipient: string,
-    change: 'setup_started' | 'setup_regenerated' | 'enabled' | 'disabled'
+    change: 'setup_started' | 'setup_regenerated' | 'enabled' | 'disabled',
+    securityContext: SecurityMailContext
   ): Promise<NotificationResult> {
     if (!(env.get('MAIL_ENABLED') ?? false))
       return { delivered: false, reason: 'Powiadomienia e-mail są wyłączone.' }
@@ -34,8 +70,14 @@ export default class NotificationService {
         message
           .to(recipient)
           .subject('Zmiana zabezpieczeń konta - Koleo Watch')
-          .text(`${messageText}\nJeśli to nie Ty, niezwłocznie zmień hasło do konta.`)
-          .htmlView('emails/two_factor_changed', { messageText })
+          .text(
+            `${messageText}\n${this.securityContextText(securityContext)}\nJeśli to nie Ty, niezwłocznie zmień hasło do konta.`
+          )
+          .htmlView('emails/two_factor_changed', {
+            messageText,
+            securityContext,
+            securityTimezone: env.get('APP_TIMEZONE'),
+          })
       })
     )
     return { delivered: true }
@@ -65,7 +107,7 @@ export default class NotificationService {
 
   async sendNewLoginAlert(
     recipient: string,
-    userAgent: string,
+    securityContext: SecurityMailContext,
     revokeUrl: string,
     validForMinutes: number
   ): Promise<NotificationResult> {
@@ -78,9 +120,14 @@ export default class NotificationService {
           .to(recipient)
           .subject('Nowe logowanie do konta - Koleo Watch')
           .text(
-            `Wykryto logowanie z nowej przeglądarki.\nPrzeglądarka: ${userAgent}\nJeśli to nie Ty, otwórz ${revokeUrl} i unieważnij tę sesję. Link jest ważny przez ${validForMinutes} min. Następnie zmień hasło.\nJeśli to Ty, nic nie musisz robić.`
+            `Wykryto logowanie z nowej przeglądarki.\n${this.securityContextText(securityContext)}\nJeśli to nie Ty, otwórz ${revokeUrl} i unieważnij tę sesję. Link jest ważny przez ${validForMinutes} min. Następnie zmień hasło.\nJeśli to Ty, nic nie musisz robić.`
           )
-          .htmlView('emails/new_login', { userAgent, revokeUrl, validForMinutes })
+          .htmlView('emails/new_login', {
+            securityContext,
+            securityTimezone: env.get('APP_TIMEZONE'),
+            revokeUrl,
+            validForMinutes,
+          })
       })
     )
     return { delivered: true }
@@ -124,7 +171,10 @@ export default class NotificationService {
     return { delivered: true }
   }
 
-  async sendEmailChangeRequested(recipient: string): Promise<NotificationResult> {
+  async sendEmailChangeRequested(
+    recipient: string,
+    securityContext: SecurityMailContext
+  ): Promise<NotificationResult> {
     if (!(env.get('MAIL_ENABLED') ?? false)) {
       return { delivered: false, reason: 'Powiadomienia e-mail są wyłączone.' }
     }
@@ -138,10 +188,14 @@ export default class NotificationService {
             [
               'Otrzymaliśmy żądanie zmiany adresu e-mail Twojego konta Koleo Watch.',
               'Dotychczasowy adres pozostaje aktywny do czasu potwierdzenia nowego adresu.',
+              this.securityContextText(securityContext),
               'Jeśli to nie Ty, zaloguj się i zmień hasło albo skontaktuj się z administratorem.',
             ].join('\n')
           )
-          .htmlView('emails/email_change_requested')
+          .htmlView('emails/email_change_requested', {
+            securityContext,
+            securityTimezone: env.get('APP_TIMEZONE'),
+          })
       })
     )
 
@@ -179,7 +233,10 @@ export default class NotificationService {
     return { delivered: true }
   }
 
-  async sendPasswordChanged(recipient: string): Promise<NotificationResult> {
+  async sendPasswordChanged(
+    recipient: string,
+    securityContext?: SecurityMailContext
+  ): Promise<NotificationResult> {
     if (!(env.get('MAIL_ENABLED') ?? false)) {
       return { delivered: false, reason: 'Powiadomienia e-mail są wyłączone.' }
     }
@@ -194,10 +251,14 @@ export default class NotificationService {
               'Hasło do Twojego konta Koleo Watch zostało zmienione.',
               '',
               'Wszystkie wcześniejsze sesje zostały unieważnione.',
+              ...(securityContext ? [this.securityContextText(securityContext)] : []),
               'Jeśli to nie Ty zmieniłeś hasło, skontaktuj się z administratorem.',
             ].join('\n')
           )
-          .htmlView('emails/password_changed')
+          .htmlView('emails/password_changed', {
+            securityContext,
+            securityTimezone: env.get('APP_TIMEZONE'),
+          })
       })
     )
 
@@ -288,5 +349,15 @@ export default class NotificationService {
       await new MetricsService().increment('smtp_errors_total')
       throw error
     }
+  }
+
+  private securityContextText(context: SecurityMailContext) {
+    return [
+      `Czas: ${context.occurredAt} (${env.get('APP_TIMEZONE')})`,
+      `Adres IP: ${context.ipAddress}`,
+      `Przybliżona lokalizacja IP: ${context.approximateLocation}`,
+      `Przeglądarka: ${context.userAgent}`,
+      'Lokalizacja z IP może być niedokładna, zwłaszcza przy VPN lub sieci komórkowej.',
+    ].join('\n')
   }
 }

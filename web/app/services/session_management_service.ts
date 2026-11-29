@@ -36,6 +36,7 @@ export interface PreviousUserSession {
 type SessionEndReason = 'logout' | 'email_alert' | 'revoked' | 'revoked_all'
 
 const revocationListeners = new Map<string, Set<() => void>>()
+const sessionChangeListeners = new Map<number, Set<() => void>>()
 
 export default class SessionManagementService {
   async track(session: Session, request: HttpContext['request'], userId: number) {
@@ -58,6 +59,7 @@ export default class SessionManagementService {
     session.put(SESSION_METADATA_KEY, metadata)
     await session.tag(String(userId))
     await this.record(userId, session.sessionId, metadata, true)
+    if (!existing?.createdAt) this.notifySessionChange(userId)
   }
 
   async list(userId: number, currentSessionId: string): Promise<ActiveUserSession[]> {
@@ -115,6 +117,16 @@ export default class SessionManagementService {
     }
   }
 
+  subscribeToSessionChange(userId: number, listener: () => void) {
+    const listeners = sessionChangeListeners.get(userId) ?? new Set<() => void>()
+    listeners.add(listener)
+    sessionChangeListeners.set(userId, listeners)
+    return () => {
+      listeners.delete(listener)
+      if (!listeners.size) sessionChangeListeners.delete(userId)
+    }
+  }
+
   async isStored(sessionId: string) {
     const collection = await this.collection()
     return Boolean(await collection.get(sessionId))
@@ -123,6 +135,7 @@ export default class SessionManagementService {
   async endCurrent(userId: number, sessionId: string) {
     await this.markEnded(userId, sessionId, 'logout')
     this.notifyRevocation(sessionId)
+    this.notifySessionChange(userId)
   }
 
   describeCurrent(session: Session): ActiveUserSession {
@@ -149,6 +162,7 @@ export default class SessionManagementService {
     await collection.destroy(sessionId)
     this.notifyRevocation(sessionId)
     await this.markEnded(userId, sessionId, reason)
+    this.notifySessionChange(userId)
     return true
   }
 
@@ -164,6 +178,7 @@ export default class SessionManagementService {
           await this.markEnded(userId, session.id, 'revoked')
         })
     )
+    if (sessions.some((item) => item.id !== currentSessionId)) this.notifySessionChange(userId)
   }
 
   async destroyAll(userId: number) {
@@ -176,6 +191,7 @@ export default class SessionManagementService {
         await this.markEnded(userId, session.id, 'revoked_all')
       })
     )
+    if (sessions.length) this.notifySessionChange(userId)
   }
 
   private async record(
@@ -212,6 +228,10 @@ export default class SessionManagementService {
   private notifyRevocation(sessionId: string) {
     for (const listener of revocationListeners.get(sessionId) ?? []) listener()
     revocationListeners.delete(sessionId)
+  }
+
+  private notifySessionChange(userId: number) {
+    for (const listener of sessionChangeListeners.get(userId) ?? []) listener()
   }
 
   private timestamp(value: unknown) {

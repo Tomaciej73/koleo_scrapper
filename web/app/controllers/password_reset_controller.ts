@@ -5,6 +5,7 @@ import env from '#start/env'
 import limiter from '@adonisjs/limiter/services/main'
 import type { HttpContext } from '@adonisjs/core/http'
 import SecurityEventService from '#services/security_event_service'
+import SecurityMailContextService from '#services/security_mail_context_service'
 
 export default class PasswordResetController {
   async create({ view }: HttpContext) {
@@ -52,7 +53,11 @@ export default class PasswordResetController {
 
   async update({ request, response, session, logger }: HttpContext) {
     const { token, password } = await request.validateUsing(passwordResetValidator)
-    const result = await new PasswordResetService().reset(token, password)
+    const result = await new PasswordResetService().reset(
+      token,
+      password,
+      await new SecurityMailContextService().describe(request)
+    )
     if (result === 'invalid') {
       logger.warn(
         {

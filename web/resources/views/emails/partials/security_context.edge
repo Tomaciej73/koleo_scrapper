@@ -1,0 +1,8 @@
+<div style="margin: 18px 0; padding: 14px 16px; background-color: #f1f5f5; border-radius: 8px; color: #263238; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere;">
+  <strong>Szczegóły zdarzenia</strong><br />
+  Czas: {{ securityContext.occurredAt }} ({{ securityTimezone }})<br />
+  Adres IP: {{ securityContext.ipAddress }}<br />
+  Przybliżona lokalizacja IP: {{ securityContext.approximateLocation }}<br />
+  Przeglądarka: {{ securityContext.userAgent }}
+</div>
+<p style="font-size: 12px; color: #5b6870;">Lokalizacja na podstawie IP może być niedokładna, zwłaszcza przy VPN lub sieci komórkowej.</p>

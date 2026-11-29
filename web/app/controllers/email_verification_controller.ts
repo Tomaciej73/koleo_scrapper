@@ -11,6 +11,8 @@ import { AUTH_VERSION_SESSION_KEY } from '#services/auth_session_service'
 import SecurityEventService from '#services/security_event_service'
 import SessionManagementService from '#services/session_management_service'
 import LoginSecurityService from '#services/login_security_service'
+import NotificationService from '#services/notification_service'
+import SecurityMailContextService from '#services/security_mail_context_service'
 
 export default class EmailVerificationController {
   async create({ auth, session, response, view }: HttpContext) {
@@ -48,6 +50,7 @@ export default class EmailVerificationController {
       return response.redirect().toRoute('session.create')
     }
 
+    const previousEmail = user.email
     const result = await new EmailVerificationService().verifyCode(user, code)
     if (result === 'verified' || result === 'email_changed') {
       session.forget(EMAIL_VERIFICATION_SESSION_KEY)
@@ -73,6 +76,20 @@ export default class EmailVerificationController {
         },
         'Potwierdzono adres e-mail użytkownika'
       )
+      if (result === 'email_changed') {
+        try {
+          await new NotificationService().sendAccountSecurityNotice(
+            previousEmail,
+            'email_changed',
+            await new SecurityMailContextService().describe(request)
+          )
+        } catch (error) {
+          logger.error(
+            { err: error, event: 'account_email_changed_notice_failed', userId: user.id },
+            'Nie udało się powiadomić poprzedniego adresu e-mail o zmianie'
+          )
+        }
+      }
       session.flash(
         'success',
         result === 'email_changed'

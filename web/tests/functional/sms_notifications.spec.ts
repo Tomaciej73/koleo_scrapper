@@ -25,6 +25,7 @@ test.group('SMS notifications', (group) => {
     client,
     assert,
   }) => {
+    const fakeMailer = mail.fake()
     const user = await User.create({
       email: 'sms-verification@example.test',
       password: 'Qa-Test-2026!',
@@ -57,6 +58,7 @@ test.group('SMS notifications', (group) => {
         .form({ phoneNumber: '+48 500 600 700', currentPassword: 'Qa-Test-2026!' })
       requested.assertStatus(302)
       assert.lengthOf(calls, 1)
+      assert.include(String(fakeMailer.messages.sent()[0].nodeMailerMessage.text), 'Adres IP:')
       assert.equal(calls[0].body.phoneNumbers[0], '+48500600700')
       assert.include(calls[0].url, '/3rdparty/v1/messages')
       const code = /kod potwierdzenia numeru (\d+)/.exec(calls[0].body.textMessage.text)?.[1]
@@ -97,6 +99,10 @@ test.group('SMS notifications', (group) => {
       await user.refresh()
       assert.equal(user.phoneNumber, '+48500600700')
       assert.isNotNull(user.phoneVerifiedAt)
+      assert.include(
+        String(fakeMailer.messages.sent()[1].nodeMailerMessage.text),
+        'Potwierdzono nowy numer telefonu'
+      )
 
       const account = await client
         .get('/account')
@@ -139,6 +145,10 @@ test.group('SMS notifications', (group) => {
         .withCsrfToken()
         .form({ currentPassword: 'Qa-Test-2026!' })
       removed.assertStatus(302)
+      assert.include(
+        String(fakeMailer.messages.sent()[2].nodeMailerMessage.text),
+        'Usunięto numer telefonu'
+      )
       await user.refresh()
       await watch.refresh()
       assert.isNull(user.phoneNumber)

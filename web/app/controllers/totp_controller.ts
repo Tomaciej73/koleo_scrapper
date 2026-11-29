@@ -10,6 +10,7 @@ import { totpBeginValidator, totpSetupValidator, totpDisableValidator } from '#v
 import { errors as authErrors } from '@adonisjs/auth'
 import type { HttpContext } from '@adonisjs/core/http'
 import TotpRecoveryDisclosureService from '#services/totp_recovery_disclosure_service'
+import SecurityMailContextService from '#services/security_mail_context_service'
 
 export const PENDING_TOTP_SECRET_KEY = 'pendingTotpSecret'
 export const PENDING_TOTP_MODE_KEY = 'pendingTotpMode'
@@ -47,7 +48,8 @@ export default class TotpController {
     try {
       const result = await new NotificationService().sendTwoFactorChanged(
         user.email,
-        regenerated ? 'setup_regenerated' : 'setup_started'
+        regenerated ? 'setup_regenerated' : 'setup_started',
+        await new SecurityMailContextService().describe(request)
       )
       if (!result.delivered) {
         logger.warn(
@@ -103,7 +105,11 @@ export default class TotpController {
       'Włączono TOTP'
     )
     try {
-      const result = await new NotificationService().sendTwoFactorChanged(user.email, 'enabled')
+      const result = await new NotificationService().sendTwoFactorChanged(
+        user.email,
+        'enabled',
+        await new SecurityMailContextService().describe(request)
+      )
       if (!result.delivered) {
         logger.warn(
           { event: 'auth_totp_notice_skipped', userId: user.id },
@@ -163,7 +169,11 @@ export default class TotpController {
       'Wyłączono TOTP'
     )
     try {
-      const result = await new NotificationService().sendTwoFactorChanged(user.email, 'disabled')
+      const result = await new NotificationService().sendTwoFactorChanged(
+        user.email,
+        'disabled',
+        await new SecurityMailContextService().describe(request)
+      )
       if (!result.delivered) {
         logger.warn(
           { event: 'auth_totp_notice_skipped', userId: user.id },

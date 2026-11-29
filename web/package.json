@@ -73,6 +73,7 @@
     "@adonisjs/static": "^2.0.1",
     "@adonisjs/vite": "^6.0.2",
     "@iconify-json/lucide": "^1.2.136",
+    "@maxmind/geoip2-node": "^7.1.0",
     "@vinejs/vine": "^4.4.0",
     "better-sqlite3": "^13.0.3",
     "edge-iconify": "^2.0.2",

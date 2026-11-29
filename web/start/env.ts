@@ -26,6 +26,7 @@ export default await Env.create(new URL('../', import.meta.url), {
   LOG_SHOW_CONTEXT: Env.schema.boolean(),
   AUDIT_LOG_PERSONAL_DATA: Env.schema.boolean.optional(),
   APP_TIMEZONE: Env.schema.string(),
+  GEOIP_CITY_DB_PATH: Env.schema.string.optional(),
 
   // App
   APP_KEY: Env.schema.secret(),

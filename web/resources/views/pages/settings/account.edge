@@ -365,94 +365,9 @@
       @end
     </section>
 
-    <section class="account-section" id="account-sessions">
-      <div>
-        <span class="eyebrow">Bezpieczeństwo</span>
-        <h2>Aktywne sesje</h2>
-        <p>Możesz wylogować pojedyncze urządzenie albo wszystkie sesje naraz. Otwarta karta wyloguje się automatycznie po unieważnieniu sesji.</p>
-        <a href="{{ urlFor('account.index') }}#account-sessions" class="btn btn--secondary btn--sm">Odśwież listę sesji</a>
-      </div>
-      @if(!sessionTrackingAvailable)
-        <div class="notice notice--error">
-          @svg('lucide:triangle-alert', { width: 18, height: 18 })
-          <div>
-            <strong>Lista sesji jest niedostępna</strong>
-            <span>Ustaw SESSION_DRIVER=database albo memory.</span>
-          </div>
-        </div>
-      @elseif(sessions.length === 0)
-        <p class="account-muted">Brak zapisanych aktywnych sesji.</p>
-      @else
-        <div class="session-list">
-          @each(item in sessions)
-            <article class="session-item">
-              <div class="session-item__icon">
-                @svg('lucide:monitor-smartphone', { width: 18, height: 18 })
-              </div>
-              <div class="session-item__body">
-                <strong>
-                  {{ item.userAgent }}
-                  @if(item.current)
-                    <span class="status-pill status-pill--ok">Ta sesja</span>
-                  @end
-                </strong>
-                <span>Ostatnia aktywność: {{ item.lastSeenAtLabel }}</span>
-                <span>
-                  Utworzona:
-                  {{ item.createdAtLabel }}
-                  · identyfikator
-                  {{ item.displayId }}
-                </span>
-              </div>
-              @form({ route: 'account.sessions.revoke', method: 'POST' })
-                <input type="hidden" name="sessionId" value="{{ item.id }}" />
-                <button type="submit" class="btn btn--secondary btn--sm">
-                  {{ item.current ? 'Wyloguj' : 'Unieważnij' }}
-                </button>
-              @end
-            </article>
-          @end
-        </div>
-        @form({
-          route: 'account.sessions.revoke_all',
-          method: 'POST',
-          'x-data': 'submittingForm',
-          'x-on:submit': 'handleSubmit($event)',
-        })
-          <button type="submit" class="btn btn--secondary" x-bind:disabled="submitting">
-            @svg('lucide:log-out', { width: 16, height: 16 })
-            Wyloguj wszystkie sesje
-          </button>
-        @end
-      @end
-    </section>
-
-    <section class="account-section" id="account-session-history">
-      <div>
-        <span class="eyebrow">Bezpieczeństwo</span>
-        <h2>Historia sesji</h2>
-        <p>Ostatnie zakończone logowania. Historia jest przechowywana przez ograniczony czas; starszych sesji sprzed włączenia tej funkcji nie da się odtworzyć.</p>
-      </div>
-      @if(sessionHistory.length === 0)
-        <p class="account-muted">Brak zakończonych sesji w historii.</p>
-      @else
-        <div class="session-list">
-          @each(item in sessionHistory)
-            <article class="session-item">
-              <div class="session-item__icon">
-                @svg('lucide:history', { width: 18, height: 18 })
-              </div>
-              <div class="session-item__body">
-                <strong>{{ item.userAgent }}</strong>
-                <span>{{ item.statusLabel }}{{ item.endedAtLabel ? `: ${item.endedAtLabel}` : '' }}</span>
-                <span>Logowanie: {{ item.createdAtLabel }} · ostatnia aktywność: {{ item.lastSeenAtLabel }}</span>
-                <span>Identyfikator {{ item.displayId }}</span>
-              </div>
-            </article>
-          @end
-        </div>
-      @end
-    </section>
+    <div id="account-session-panel" data-session-list-url="{{ urlFor('account.sessions.index') }}">
+      @include('partials/account_session_panel')
+    </div>
 
     <section class="account-section">
       <div>
