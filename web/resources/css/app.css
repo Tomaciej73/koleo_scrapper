@@ -869,6 +869,28 @@ input {
   outline: none;
   box-shadow: 0 0 0 3px var(--ring);
 }
+.sidebar-layout__group {
+  min-width: 0;
+}
+.sidebar-layout__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+}
+.sidebar-layout__heading:focus-visible,
+.session-history__summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.sidebar-layout__subnav {
+  display: grid;
+  gap: 2px;
+  padding-left: 14px;
+}
 .sidebar-layout__content {
   min-width: 0;
 }
@@ -1133,6 +1155,22 @@ input {
   display: grid;
   gap: 10px;
 }
+.session-list--scroll {
+  max-height: 520px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.session-history__summary {
+  cursor: pointer;
+  list-style-position: inside;
+}
+.session-history__summary h2 {
+  display: inline;
+  margin-left: 6px;
+}
+.session-history__summary p {
+  margin-top: 8px;
+}
 
 .session-item {
   display: grid;
@@ -1162,9 +1200,8 @@ input {
 .session-item__body strong {
   display: block;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
 }
 
 .session-item__body span {
@@ -1333,8 +1370,8 @@ input {
     gap: 16px;
   }
   .sidebar-layout__nav {
-    flex-direction: row;
-    overflow-x: auto;
+    flex-direction: column;
+    overflow: visible;
   }
   .panel {
     padding: 20px;

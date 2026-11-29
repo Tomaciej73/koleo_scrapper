@@ -124,6 +124,18 @@ router
       .use(searchUserThrottle)
     router.get('/favorites', [PriceWatchesController, 'index']).as('price_watches.index')
     router.get('/account', [AccountController, 'index']).as('account.index')
+    router.get('/account/security/2fa', [AccountController, 'twoFactor']).as('account.two_factor')
+    router
+      .get('/account/security/sessions', [AccountController, 'sessionPage'])
+      .as('account.session_page')
+    router
+      .get('/account/security/password', [AccountController, 'passwordPage'])
+      .as('account.password_page')
+    router.get('/account/data', [AccountController, 'dataPage']).as('account.data_page')
+    router
+      .post('/account/password', [AccountController, 'updatePassword'])
+      .as('account.password')
+      .use(authIpThrottle)
     router.get('/account/sessions', [AccountController, 'sessions']).as('account.sessions.index')
     router
       .post('/account/totp/begin', [TotpController, 'begin'])

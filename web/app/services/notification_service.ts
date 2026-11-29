@@ -358,6 +358,7 @@ export default class NotificationService {
       `Przybliżona lokalizacja IP: ${context.approximateLocation}`,
       `Przeglądarka: ${context.userAgent}`,
       'Lokalizacja z IP może być niedokładna, zwłaszcza przy VPN lub sieci komórkowej.',
+      'This product includes GeoLite Data created by MaxMind, available from https://www.maxmind.com.',
     ].join('\n')
   }
 }

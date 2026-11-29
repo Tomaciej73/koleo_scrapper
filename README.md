@@ -432,9 +432,11 @@ Minimalną i maksymalną długość hasła ustawiają `PASSWORD_MIN_LENGTH` oraz
 oraz `FULL_NAME_MAX_LENGTH` ograniczają pozostałe dane konta. Te wartości są
 sprawdzane przez backend i używane jako limity pól formularzy.
 
-Ekran „Konto” pozwala zmienić adres e-mail z ponownym potwierdzeniem, pobrać
-eksport danych, trwale usunąć konto oraz przeglądać i unieważniać aktywne
-sesje. Lista sesji wymaga `SESSION_DRIVER=database` (zalecane w produkcji) albo
+Ustawienia konta mają osobne podstrony profilu, hasła, TOTP, sesji oraz danych.
+Zmiana hasła wymaga aktualnego hasła, unieważnia linki resetujące, wylogowuje
+wszystkie sesje i wysyła powiadomienie e-mail. Historia sesji na stronie sesji
+jest domyślnie zwinięta i ma ograniczoną wysokość po rozwinięciu.
+Lista sesji wymaga `SESSION_DRIVER=database` (zalecane w produkcji) albo
 `memory` w testach. Dane sesji w tabeli `sessions` są szyfrowane kluczem
 aplikacji. Przejście z wcześniejszego store'a `cookie` jednorazowo wyloguje
 dotychczasowe sesje. Lista aktywnych sesji aktualizuje się bez przeładowania strony
@@ -477,18 +479,43 @@ z przyciskiem „To nie ja”; link otwiera stronę potwierdzenia unieważnienia
 wskazanej sesji i jest jednorazowy. Po podejrzanym logowaniu należy też zmienić
 hasło. Unieważnienie sesji z ustawień oraz reset hasła usuwają związane zaufanie.
 
-Alert o nowej przeglądarce oraz wiadomości o zmianie e-maila, TOTP, numeru
-telefonu, hasła i usunięciu konta pokazują czas, adres IP i przeglądarkę.
-Lokalizacja jest wyłącznie przybliżona. Aplikacja może odczytać ją z lokalnej
-bazy GeoLite2 City MMDB po ustawieniu `GEOIP_CITY_DB_PATH` w `.env_conf`;
-ścieżka względna jest liczona od katalogu aplikacji WWW. Bazy nie ma w obrazie
-ani repozytorium. Pobierz ją z
-[MaxMind GeoLite](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/)
-na własnym koncie, umieść w trwałym woluminie danych i aktualizuj zgodnie z
-[instrukcją MaxMind](https://dev.maxmind.com/geoip/updating-databases/).
-Bez bazy e-mail nadal pokazuje IP, a lokalizację jako „Niedostępna”.
-Odczyt jest lokalny: IP nie trafia do zewnętrznej usługi geolokalizacji.
-Miasto może być błędne, szczególnie dla VPN i sieci komórkowych.
+Wiadomości bezpieczeństwa pokazują czas, IP i przeglądarkę. Opcjonalna lokalna
+baza [GeoLite2 City](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/)
+dodaje przybliżoną lokalizację bez wysyłania IP do obcej usługi. Ustaw
+`GEOIP_CITY_DB_PATH` w `.env_conf` na ścieżkę MMDB względem katalogu WWW;
+baza powinna być w trwałym woluminie, poza repozytorium i obrazem Dockera.
+[Aktualizuj ją regularnie](https://dev.maxmind.com/geoip/updating-databases/).
+Bez bazy lokalizacja jest niedostępna; dane GeoIP bywają niedokładne.
+Źródło danych: [MaxMind GeoLite](https://www.maxmind.com/en/geolite-free-ip-geolocation-data).
+
+Na pojedynczym VPS można włączyć opcjonalną nakładkę `compose.geoip.yaml`,
+która używa oficjalnego `geoipupdate` i zapisuje bazę w tym samym trwałym
+woluminie co aplikacja. W serwerowym, ignorowanym `.env_conf` ustaw:
+
+```dotenv
+COMPOSE_FILE=compose.yaml:compose.geoip.yaml
+GEOIP_CITY_DB_PATH=../data/GeoLite2-City.mmdb
+GEOIPUPDATE_IMAGE=ghcr.io/maxmind/geoipupdate:v8.0.0
+GEOIPUPDATE_ACCOUNT_ID=TWÓJ_ID_KONTA
+GEOIPUPDATE_LICENSE_KEY=TWÓJ_KLUCZ_MAXMIND
+GEOIPUPDATE_EDITION_IDS=GeoLite2-City
+GEOIPUPDATE_FREQUENCY=168
+GEOIPUPDATE_DB_DIR=/usr/share/GeoIP
+```
+
+`COMPOSE_FILE` używa na Linuksie dwukropka jako separatora. Częstotliwość
+`168` oznacza sprawdzenie co 7 dni; updater pobiera nową bazę tylko, gdy jest
+dostępna. MaxMind wymaga usunięcia starej bazy w ciągu 30 dni od nowego
+wydania. Po uzupełnieniu danych uruchom zwykłe `docker compose --env-file
+.env_conf up -d --remove-orphans` i sprawdź `docker compose --env-file
+.env_conf ps` oraz logi `geoipupdate`. Nie udostępniaj wyniku `docker compose
+config`, bo zawiera klucz MaxMind. Bez `COMPOSE_FILE` nakładka nie działa i nie
+zmienia dotychczasowych kontenerów.
+
+Jeśli e-mail nadal pokazuje „Niedostępna”, sprawdź odczyt MMDB w kontenerze
+`web` i adres IP pokazany w wiadomości. Adres z sieci Dockera oznacza, że
+Nginx nie jest rozpoznany jako zaufany proxy. Wtedy ustaw w `TRUSTED_PROXIES`
+wyłącznie zweryfikowany adres bramy, nie szeroki zakres ani cały Internet.
 
 W ustawieniach konta można opcjonalnie włączyć TOTP (Google Authenticator lub
 inna aplikacja zgodna z RFC 6238). Po włączeniu kod TOTP jest wymagany przy
@@ -509,8 +536,8 @@ TOTP wymaga aktualnego hasła i kodu z aplikacji albo kodu odzyskiwania.
 Utrata aplikacji i wszystkich kodów bez aktywnej sesji wymaga bezpiecznej
 procedury odzyskania konta; sam reset hasła nie wyłącza TOTP.
 
-Na VPS dopisz do istniejącego, nieśledzonego `/opt/koleo_scrapper/.env_conf`
-wszystkie klucze `NEW_DEVICE_CHALLENGE_ENABLED` i `LOGIN_*` z `web/.env.example`.
+Na VPS dopisz do istniejącego, nieśledzonego `.env_conf`
+klucze `NEW_DEVICE_CHALLENGE_ENABLED` i `LOGIN_*` z `web/.env.example`.
 Włącz `NEW_DEVICE_CHALLENGE_ENABLED=true` dopiero gdy `MAIL_ENABLED=true` i
 SMTP naprawdę dostarcza wiadomości. W przeciwnym razie logowanie z nowej
 przeglądarki zostanie celowo wstrzymane. Zachowaj dotychczasowy `APP_KEY` -
@@ -729,18 +756,18 @@ potrzebne do szczegółowego debugowania. Ustaw `LOG_LEVEL=debug`, aby dopuści�
 komunikaty DEBUG. Dla Loki, ELK albo innego parsera logów ustaw
 `LOG_FORMAT=json` i `LOG_COLORIZE=false`.
 
-Na VPS z Docker Compose zmień **w `/opt/koleo_scrapper/.env_conf`** tymczasowo:
+Na VPS zmień **w `.env_conf`** tymczasowo:
 
 ```dotenv
 LOG_LEVEL=debug
 LOG_SHOW_CONTEXT=true
 ```
 
-Po wdrożeniu kodu odtwórz procesy WWW i workera oraz odczytaj ostatnie logi:
+Z katalogu projektu odtwórz procesy WWW i workera oraz odczytaj ostatnie logi:
 
 ```sh
-docker compose --project-directory /opt/koleo_scrapper -f /opt/koleo_scrapper/compose.yaml --env-file /opt/koleo_scrapper/.env_conf up -d --force-recreate web worker
-docker compose --project-directory /opt/koleo_scrapper -f /opt/koleo_scrapper/compose.yaml --env-file /opt/koleo_scrapper/.env_conf logs --tail=200 --since=15m web worker
+docker compose --env-file .env_conf up -d --force-recreate web worker
+docker compose --env-file .env_conf logs --tail=200 --since=15m web worker
 ```
 
 Wpisy `cd_request_completed`, `cd_request_failed` i `cd_search_page_parsed`

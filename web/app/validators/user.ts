@@ -86,6 +86,12 @@ export const accountEmailValidator = vine.create({
   currentPassword: existingPassword(),
 })
 
+export const accountPasswordValidator = vine.create({
+  currentPassword: existingPassword(),
+  password: password(),
+  passwordConfirmation: password().sameAs('password'),
+})
+
 export const accountDeleteValidator = vine.create({
   password: existingPassword(),
   confirmation: vine.string().trim().maxLength(16),

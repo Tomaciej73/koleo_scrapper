@@ -1,13 +1,57 @@
 import User from '#models/user'
 import testUtils from '@adonisjs/core/services/test_utils'
+import mail from '@adonisjs/mail/services/main'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 
 test.group('Account actions', (group) => {
   group.setup(() => testUtils.db().migrate())
   group.each.setup(() => testUtils.db().truncate())
+  group.each.setup(() => {
+    mail.fake()
+    return () => mail.restore()
+  })
 
-  test('shows email and account deletion forms only after expanding their actions', async ({
+  test('navigates security pages and changes the password in the browser', async ({
+    assert,
+    browserContext,
+    visit,
+  }) => {
+    const user = await User.create({
+      email: 'security-navigation@example.test',
+      password: 'Qa-Test-2026!',
+      emailVerifiedAt: DateTime.utc(),
+    })
+    await browserContext.loginAs(user)
+    await browserContext.setSession({ authVersion: user.authVersion })
+    const page = await visit('/account')
+
+    await page.getByRole('link', { name: 'Weryfikacja dwuetapowa' }).click()
+    assert.include(page.url(), '/account/security/2fa')
+    assert.isTrue(
+      await page.getByRole('heading', { name: 'Uwierzytelnianie dwuskładnikowe' }).isVisible()
+    )
+
+    await page.getByRole('link', { name: 'Sesje i historia' }).click()
+    assert.include(page.url(), '/account/security/sessions')
+    assert.isNull(await page.locator('#account-session-history').getAttribute('open'))
+    await page.locator('#account-session-history > summary').click()
+    assert.isNotNull(await page.locator('#account-session-history').getAttribute('open'))
+
+    await page.getByRole('link', { name: 'Hasło', exact: true }).click()
+    assert.include(page.url(), '/account/security/password')
+    await page.locator('input[name="currentPassword"]').fill('Qa-Test-2026!')
+    await page.locator('input[name="password"]').fill('New-Qa-Test-2026!')
+    await page.locator('input[name="passwordConfirmation"]').fill('New-Qa-Test-2026!')
+    await Promise.all([
+      page.waitForURL('**/login'),
+      page.getByRole('button', { name: 'Zmień hasło' }).click(),
+    ])
+    const verifiedUser = await User.verifyCredentials(user.email, 'New-Qa-Test-2026!')
+    assert.equal(verifiedUser.id, user.id)
+  })
+
+  test('separates profile and account deletion actions into their own pages', async ({
     assert,
     browserContext,
     visit,
@@ -24,15 +68,17 @@ test.group('Account actions', (group) => {
     const emailInput = page.locator('#change-email input[name="email"]')
     const deletePassword = page.locator('#delete-account input[name="password"]')
     assert.isFalse(await emailInput.isVisible())
-    assert.isFalse(await deletePassword.isVisible())
+    assert.equal(await deletePassword.count(), 0)
 
     await page.locator('#change-email > summary').click()
     assert.isTrue(await emailInput.isVisible())
-    assert.isFalse(await deletePassword.isVisible())
+    assert.equal(await deletePassword.count(), 0)
 
+    await page.getByRole('link', { name: 'Dane i konto' }).click()
+    assert.include(page.url(), '/account/data')
     await page.locator('#delete-account > summary').click()
     assert.isTrue(await deletePassword.isVisible())
-    assert.isTrue(await emailInput.isVisible())
+    assert.equal(await emailInput.count(), 0)
   })
 
   test('keeps the email action open after an incorrect password', async ({
@@ -101,7 +147,7 @@ test.group('Account actions', (group) => {
     await browserContext.loginAs(user)
     await browserContext.setSession({ authVersion: user.authVersion })
 
-    const page = await visit('/account')
+    const page = await visit('/account/data')
     await page.locator('#delete-account > summary').click()
     await page.locator('#delete-account input[name="password"]').fill('wrong-password')
     await page.locator('#delete-account input[name="confirmation"]').fill('USUŃ')

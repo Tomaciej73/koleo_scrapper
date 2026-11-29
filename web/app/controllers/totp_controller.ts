@@ -25,11 +25,11 @@ export function clearPendingTotp(session: HttpContext['session']) {
 export default class TotpController {
   async begin({ auth, request, response, session, logger }: HttpContext) {
     const user = auth.getUserOrFail()
-    if (user.totpSecret) return response.redirect().toRoute('account.index')
+    if (user.totpSecret) return response.redirect().toRoute('account.two_factor')
     const { currentPassword, mode } = await request.validateUsing(totpBeginValidator)
     if (!(await this.passwordValid(user, currentPassword))) {
       session.flash('error', 'Aktualne hasło jest nieprawidłowe.')
-      return response.redirect().toRoute('account.index')
+      return response.redirect().toRoute('account.two_factor')
     }
     const regenerated = typeof session.get(PENDING_TOTP_SECRET_KEY) === 'string'
     session.put(PENDING_TOTP_SECRET_KEY, new TotpService().generateSecret())
@@ -63,12 +63,12 @@ export default class TotpController {
         'Nie udało się wysłać powiadomienia o rozpoczęciu konfiguracji TOTP'
       )
     }
-    return response.redirect().toRoute('account.index')
+    return response.redirect().toRoute('account.two_factor')
   }
 
   async confirm({ auth, request, response, session, logger }: HttpContext) {
     const user = auth.getUserOrFail()
-    if (user.totpSecret) return response.redirect().toRoute('account.index')
+    if (user.totpSecret) return response.redirect().toRoute('account.two_factor')
     const secret = session.get(PENDING_TOTP_SECRET_KEY)
     const createdAt = session.get(PENDING_TOTP_CREATED_AT_KEY)
     if (
@@ -79,13 +79,13 @@ export default class TotpController {
     ) {
       clearPendingTotp(session)
       session.flash('error', 'Rozpocznij konfigurację ponownie.')
-      return response.redirect().toRoute('account.index')
+      return response.redirect().toRoute('account.two_factor')
     }
     const { code } = await request.validateUsing(totpSetupValidator)
     const codes = await new TotpService().enable(user, secret, code, session.sessionId)
     if (!codes) {
       session.flash('error', 'Kod z aplikacji jest nieprawidłowy.')
-      return response.redirect().toRoute('account.index')
+      return response.redirect().toRoute('account.two_factor')
     }
     clearPendingTotp(session)
     user.authVersion += 1
@@ -122,7 +122,7 @@ export default class TotpController {
         'Nie udało się wysłać potwierdzenia włączenia TOTP'
       )
     }
-    return response.redirect().toRoute('account.index')
+    return response.redirect().toRoute('account.two_factor')
   }
 
   async acknowledgeRecoveryCopy({ auth, session, response, request, logger }: HttpContext) {
@@ -142,17 +142,17 @@ export default class TotpController {
 
   async disable({ auth, request, response, session, logger }: HttpContext) {
     const user = auth.getUserOrFail()
-    if (!user.totpSecret) return response.redirect().toRoute('account.index')
+    if (!user.totpSecret) return response.redirect().toRoute('account.two_factor')
     const { currentPassword, code } = await request.validateUsing(totpDisableValidator)
     if (!(await this.passwordValid(user, currentPassword))) {
       session.flash('error', 'Aktualne hasło jest nieprawidłowe.')
-      return response.redirect().toRoute('account.index')
+      return response.redirect().toRoute('account.two_factor')
     }
     const service = new TotpService()
     const valid = (await service.consume(user, code)) || (await service.consumeRecovery(user, code))
     if (!valid) {
       session.flash('error', 'Kod z aplikacji lub kod odzyskiwania jest nieprawidłowy.')
-      return response.redirect().toRoute('account.index')
+      return response.redirect().toRoute('account.two_factor')
     }
     await service.disable(user)
     await new LoginSecurityService().forgetAllDevices(user.id)
@@ -187,7 +187,7 @@ export default class TotpController {
       )
     }
     session.flash('success', 'Uwierzytelnianie dwuskładnikowe zostało wyłączone.')
-    return response.redirect().toRoute('account.index')
+    return response.redirect().toRoute('account.two_factor')
   }
 
   private async passwordValid(user: User, password: string) {

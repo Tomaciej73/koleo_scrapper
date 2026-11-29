@@ -1,0 +1,13 @@
+# Opcjonalna nakładka na compose.yaml. Włącz ją przez COMPOSE_FILE w .env_conf.
+services:
+  geoipupdate:
+    image: ${GEOIPUPDATE_IMAGE:?Ustaw GEOIPUPDATE_IMAGE w .env_conf}
+    restart: ${SERVICE_RESTART_POLICY}
+    environment:
+      GEOIPUPDATE_ACCOUNT_ID: ${GEOIPUPDATE_ACCOUNT_ID:?Ustaw GEOIPUPDATE_ACCOUNT_ID w .env_conf}
+      GEOIPUPDATE_LICENSE_KEY: ${GEOIPUPDATE_LICENSE_KEY:?Ustaw GEOIPUPDATE_LICENSE_KEY w .env_conf}
+      GEOIPUPDATE_EDITION_IDS: ${GEOIPUPDATE_EDITION_IDS:?Ustaw GEOIPUPDATE_EDITION_IDS w .env_conf}
+      GEOIPUPDATE_FREQUENCY: ${GEOIPUPDATE_FREQUENCY:?Ustaw GEOIPUPDATE_FREQUENCY w .env_conf}
+      GEOIPUPDATE_DB_DIR: ${GEOIPUPDATE_DB_DIR:?Ustaw GEOIPUPDATE_DB_DIR w .env_conf}
+    volumes:
+      - koleo_data:${GEOIPUPDATE_DB_DIR:?Ustaw GEOIPUPDATE_DB_DIR w .env_conf}

@@ -1,15 +1,9 @@
-{{--
-  The pages of the settings area, listed in the sidebar. Register a route
-  for each page and add it here, for example:
-
-  { label: 'Profil', route: 'settings.profile', icon: 'lucide:user' }
-
-  Each settings page renders inside this layout, which renders the app
-  layout itself:
-  @layouts.settings({ title: 'Profil' })
---}}
 @let(items = [
-  { label: 'Konto i bezpieczeństwo', route: 'account.index', icon: 'lucide:shield-user' },
+  { label: 'Profil i kontakt', route: 'account.index', icon: 'lucide:user-round' },
+  { label: 'Hasło', route: 'account.password_page', icon: 'lucide:key-round' },
+  { label: 'Weryfikacja dwuetapowa', route: 'account.two_factor', icon: 'lucide:shield-check' },
+  { label: 'Sesje i historia', route: 'account.session_page', icon: 'lucide:monitor-smartphone' },
+  { label: 'Dane i konto', route: 'account.data_page', icon: 'lucide:database' },
 ])
 @layouts.app({ title: $props.get('title') ?? 'Ustawienia' })
   @page({
@@ -18,14 +12,20 @@
   })
     <div class="sidebar-layout">
       <nav class="sidebar-layout__nav" aria-label="Ustawienia">
-        @each(item in items)
-          @navLink({ route: item.route, exact: true, class: 'sidebar-layout__item' })
-            @if(item.icon)
-              @svg(item.icon, { width: 16, height: 16 })
+        <details class="sidebar-layout__group" open>
+          <summary class="sidebar-layout__heading">
+            @svg('lucide:shield-user', { width: 18, height: 18 })
+            Konto i bezpieczeństwo
+          </summary>
+          <div class="sidebar-layout__subnav">
+            @each(item in items)
+              @navLink({ route: item.route, exact: true, class: 'sidebar-layout__item' })
+                @svg(item.icon, { width: 16, height: 16 })
+                {{ item.label }}
+              @end
             @end
-            {{ item.label }}
-          @end
-        @end
+          </div>
+        </details>
       </nav>
       <div class="sidebar-layout__content panel">{{{ await $slots.main() }}}</div>
     </div>

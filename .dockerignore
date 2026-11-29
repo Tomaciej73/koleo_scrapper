@@ -3,6 +3,7 @@
 .gitattributes
 .vscode
 .idea
+.local
 
 **/node_modules
 web/build

@@ -1,2 +1,3 @@
 /tests/_general_test.js
 /.env_conf
+/.local/

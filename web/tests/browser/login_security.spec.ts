@@ -57,7 +57,10 @@ test.group('New-device login security', (group) => {
     const alertText = String(fakeMailer.messages.sent()[1].nodeMailerMessage.text)
     assert.include(alertText, 'Adres IP:')
     assert.include(alertText, 'Przybliżona lokalizacja IP:')
-    const revokeUrl = new URL(alertText.match(/https?:\/\/\S+/)?.[0] ?? '')
+    assert.include(alertText, 'GeoLite Data created by MaxMind')
+    const revokeUrl = new URL(
+      alertText.match(/Jeśli to nie Ty, otwórz (https?:\/\/\S+)/)?.[1] ?? ''
+    )
     await page.goto(`${revokeUrl.pathname}${revokeUrl.search}`)
     const revokeText = await page.locator('body').innerText()
     assert.include(revokeText, 'To nie Twoje logowanie?')
@@ -131,7 +134,7 @@ test.group('New-device login security', (group) => {
       page.getByRole('button', { name: 'Potwierdź i zaloguj się' }).click(),
     ])
     const text = String(fakeMailer.messages.sent()[1].nodeMailerMessage.text)
-    const revokeUrl = new URL(text.match(/https?:\/\/\S+/)?.[0] ?? '')
+    const revokeUrl = new URL(text.match(/Jeśli to nie Ty, otwórz (https?:\/\/\S+)/)?.[1] ?? '')
     const browser = page.context().browser()!
     const otherContext = await browser.newContext()
     try {
@@ -163,9 +166,10 @@ test.group('New-device login security', (group) => {
     })
     await browserContext.loginAs(user)
     await browserContext.setSession({ authVersion: user.authVersion })
-    const desktop = await visit('/account')
+    const desktop = await visit('/account/security/sessions')
     const before = await desktop.locator('#account-sessions .session-item').count()
     assert.isAtLeast(before, 1)
+    await desktop.locator('#account-session-history > summary').click()
 
     const secondContext = await desktop.context().browser()!.newContext({
       userAgent: 'Koleo Watch test phone browser',
@@ -244,8 +248,8 @@ test.group('New-device login security', (group) => {
     })
     await browserContext.loginAs(user)
     await browserContext.setSession({ authVersion: user.authVersion })
-    const page = await visit('/account')
-    const privateResponse = await page.goto('/account')
+    const page = await visit('/account/security/sessions')
+    const privateResponse = await page.goto('/account/security/sessions')
     assert.include(privateResponse?.headers()['cache-control'] ?? '', 'no-store')
     assert.include(await page.locator('body').innerText(), 'Aktywne sesje')
     await Promise.all([
@@ -376,7 +380,7 @@ test.group('New-device login security', (group) => {
     })
     await browserContext.loginAs(user)
     await browserContext.setSession({ authVersion: user.authVersion })
-    const page = await visit('/account')
+    const page = await visit('/account/security/2fa')
     assert.equal(await page.locator('#totp-setup-secret').count(), 0)
     await page.getByText('Wygeneruj klucz konfiguracji').click()
     await page.locator('#totpManualPassword').fill('Qa-Test-2026!')
@@ -454,7 +458,7 @@ test.group('New-device login security', (group) => {
     })
     await browserContext.loginAs(user)
     await browserContext.setSession({ authVersion: user.authVersion })
-    const page = await visit('/account')
+    const page = await visit('/account/security/2fa')
     await page.getByText('Wygeneruj kod QR').click()
     await page.locator('#totpQrPassword').fill('wrong-password')
     await Promise.all([

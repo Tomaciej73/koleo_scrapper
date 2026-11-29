@@ -10,6 +10,7 @@ import SessionManagementService from '#services/session_management_service'
 import {
   accountDeleteValidator,
   accountEmailValidator,
+  accountPasswordValidator,
   sessionRevocationValidator,
 } from '#validators/user'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -32,10 +33,34 @@ import db from '@adonisjs/lucid/services/db'
 import SecurityMailContextService from '#services/security_mail_context_service'
 
 export default class AccountController {
-  async index({ auth, session, view }: HttpContext) {
+  async index(context: HttpContext) {
+    return this.renderSettings(context, 'profile')
+  }
+
+  async twoFactor(context: HttpContext) {
+    return this.renderSettings(context, 'totp')
+  }
+
+  async sessionPage(context: HttpContext) {
+    return this.renderSettings(context, 'sessions')
+  }
+
+  async passwordPage(context: HttpContext) {
+    return this.renderSettings(context, 'password')
+  }
+
+  async dataPage(context: HttpContext) {
+    return this.renderSettings(context, 'data')
+  }
+
+  private async renderSettings(
+    { auth, session, view }: HttpContext,
+    section: 'profile' | 'totp' | 'sessions' | 'password' | 'data'
+  ) {
     const user = auth.getUserOrFail()
-    const sessionData = await this.sessionViewData(user.id, session)
-    const pendingPhone = await new PhoneVerificationService().pending(user.id)
+    const sessionData = section === 'sessions' ? await this.sessionViewData(user.id, session) : {}
+    const pendingPhone =
+      section === 'profile' ? await new PhoneVerificationService().pending(user.id) : null
     const secret = session.get(PENDING_TOTP_SECRET_KEY)
     const mode = session.get(PENDING_TOTP_MODE_KEY)
     const createdAt = session.get(PENDING_TOTP_CREATED_AT_KEY)
@@ -48,22 +73,25 @@ export default class AccountController {
       Date.now() - createdAt <= env.get('LOGIN_CHALLENGE_TTL_MINUTES') * 60_000
     if (!pendingTotpValid) clearPendingTotp(session)
     const pendingTotpQr =
-      pendingTotpValid && mode === 'qr'
+      section === 'totp' && pendingTotpValid && mode === 'qr'
         ? await toDataURL(new TotpService().provisioningUrl(user, secret), {
             errorCorrectionLevel: 'M',
             margin: 2,
             width: 256,
           })
         : null
-    const recoveryDisclosure = user.totpSecret
-      ? await new TotpRecoveryDisclosureService().available(user.id, session.sessionId)
-      : null
+    const recoveryDisclosure =
+      section === 'totp' && user.totpSecret
+        ? await new TotpRecoveryDisclosureService().available(user.id, session.sessionId)
+        : null
     return view.render('pages/settings/account', {
+      section,
       user,
       smsEnabled: SmsGatewayService.configured(),
       pendingPhone: pendingPhone?.phone_number ?? null,
       ...sessionData,
       emailMaxLength: env.get('EMAIL_MAX_LENGTH'),
+      passwordMinLength: env.get('PASSWORD_MIN_LENGTH'),
       passwordMaxLength: env.get('PASSWORD_MAX_LENGTH'),
       pendingTotpSecret: pendingTotpValid && mode === 'manual' ? secret : null,
       pendingTotpQr,
@@ -74,6 +102,7 @@ export default class AccountController {
       totpDigits: env.get('LOGIN_TOTP_DIGITS'),
       loginChallengeTtlMinutes: env.get('LOGIN_CHALLENGE_TTL_MINUTES'),
       totpIssuer: env.get('MAIL_FROM_NAME'),
+      sessionHistoryDisplayLimit: env.get('SESSION_HISTORY_DISPLAY_LIMIT'),
     })
   }
 
@@ -223,6 +252,57 @@ export default class AccountController {
     return response.redirect().toRoute('email_verification.create')
   }
 
+  async updatePassword({ auth, request, response, session, logger }: HttpContext) {
+    const user = auth.getUserOrFail()
+    const { currentPassword, password } = await request.validateUsing(accountPasswordValidator)
+    if (!(await this.credentialsValid(user, currentPassword))) {
+      session.flash('error', 'Aktualne hasło jest nieprawidłowe.')
+      return response.redirect().toRoute('account.password_page')
+    }
+    if (await this.credentialsValid(user, password)) {
+      session.flash('error', 'Nowe hasło musi różnić się od aktualnego.')
+      return response.redirect().toRoute('account.password_page')
+    }
+
+    const securityContext = await new SecurityMailContextService().describe(request)
+    await db.transaction(async (trx) => {
+      const account = await User.query({ client: trx })
+        .where('id', user.id)
+        .forUpdate()
+        .firstOrFail()
+      account.password = password
+      account.authVersion += 1
+      await account.save()
+      await trx.from('password_reset_tokens').where('user_id', user.id).delete()
+    })
+    const sessions = new SessionManagementService()
+    await sessions.destroyOthers(user.id, session.sessionId)
+    await sessions.endCurrent(user.id, session.sessionId)
+    await new LoginSecurityService().forgetAllDevices(user.id)
+    await new TotpRecoveryDisclosureService().clear(user.id)
+    logger.warn(
+      {
+        event: 'account_password_changed',
+        userId: user.id,
+        ...SecurityEventService.requestContext(request),
+      },
+      'Użytkownik zmienił hasło'
+    )
+    try {
+      await new NotificationService().sendPasswordChanged(user.email, securityContext)
+    } catch (error) {
+      logger.error(
+        { err: error, event: 'account_password_change_notice_failed', userId: user.id },
+        'Nie udało się wysłać powiadomienia o zmianie hasła'
+      )
+    }
+    await auth.use('web').logout()
+    session.clear()
+    session.regenerate()
+    session.flash('success', 'Hasło zostało zmienione. Zaloguj się ponownie.')
+    return response.redirect().toRoute('session.create')
+  }
+
   async destroy({ auth, request, response, session, logger }: HttpContext) {
     const user = auth.getUserOrFail()
     const { password, confirmation } = await request.validateUsing(accountDeleteValidator)
@@ -346,6 +426,7 @@ export default class AccountController {
         statusLabel: this.sessionEndLabel(item.endReason),
       })),
       sessionTrackingAvailable: session.supportsTagging(),
+      sessionHistoryDisplayLimit: env.get('SESSION_HISTORY_DISPLAY_LIMIT'),
     }
   }
 

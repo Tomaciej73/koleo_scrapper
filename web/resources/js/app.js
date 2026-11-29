@@ -534,7 +534,10 @@ if (document.documentElement.hasAttribute('data-private-page')) {
       if (response.status === 401 || response.redirected) {
         leavePrivatePage()
       } else if (response.ok) {
+        const historyWasOpen = Boolean(sessionPanel.querySelector('[data-session-history]')?.open)
         sessionPanel.innerHTML = await response.text()
+        const history = sessionPanel.querySelector('[data-session-history]')
+        if (history && historyWasOpen) history.open = true
       }
     } catch {
       // Keep the last known list visible when the network is temporarily unavailable.
@@ -561,8 +564,8 @@ if (document.documentElement.hasAttribute('data-private-page')) {
     }
   })
 
-  document.querySelector('[data-logout-form]')?.addEventListener('submit', () => {
-    eventSource?.close()
+  document.querySelectorAll('[data-logout-form], [data-session-ending-form]').forEach((form) => {
+    form.addEventListener('submit', () => eventSource?.close())
   })
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {

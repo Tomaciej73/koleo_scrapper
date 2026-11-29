@@ -48,8 +48,25 @@ test.group('Account management', (group) => {
       .withSession({ authVersion: user.authVersion })
       .loginAs(user)
     account.assertStatus(200)
-    account.assertTextIncludes('Aktywne sesje')
-    account.assertTextIncludes('Ta sesja')
+    account.assertTextIncludes('Adres e-mail')
+    assert.notInclude(account.text(), 'id="account-session-panel"')
+
+    const sessionPage = await client
+      .get('/account/security/sessions')
+      .withSession({ authVersion: user.authVersion })
+      .loginAs(user)
+    sessionPage.assertStatus(200)
+    sessionPage.assertTextIncludes('Aktywne sesje')
+    sessionPage.assertTextIncludes('Ta sesja')
+    sessionPage.assertTextIncludes('Historia sesji')
+
+    const twoFactorPage = await client
+      .get('/account/security/2fa')
+      .withSession({ authVersion: user.authVersion })
+      .loginAs(user)
+    twoFactorPage.assertStatus(200)
+    twoFactorPage.assertTextIncludes('Uwierzytelnianie dwuskładnikowe')
+    assert.notInclude(twoFactorPage.text(), 'id="account-session-panel"')
 
     const sessions = await client
       .get('/account/sessions')
@@ -58,6 +75,8 @@ test.group('Account management', (group) => {
     sessions.assertStatus(200)
     sessions.assertTextIncludes('Aktywne sesje')
     sessions.assertTextIncludes('Historia sesji')
+    assert.notInclude(sessions.text(), '@svg(')
+    assert.include(sessions.text(), '<svg')
 
     const exported = await client
       .get('/account/export')
@@ -125,6 +144,10 @@ test.group('Account management', (group) => {
     sentMessages[1].assertTo('old-address@example.test')
     assert.include(String(sentMessages[1].nodeMailerMessage.text), 'Adres IP:')
     assert.include(String(sentMessages[1].nodeMailerMessage.text), 'Przybliżona lokalizacja IP:')
+    assert.include(
+      String(sentMessages[1].nodeMailerMessage.text),
+      'GeoLite Data created by MaxMind'
+    )
     const code = String(sentMessages[0].nodeMailerMessage.text).match(/\b\d{6}\b/)?.[0]
     assert.match(code ?? '', /^\d{6}$/)
 
@@ -184,6 +207,56 @@ test.group('Account management', (group) => {
     assert.lengthOf(await PasswordResetToken.query().where('userId', user.id), 0)
     await new PasswordResetService().request('new-address@example.test')
     assert.lengthOf(await PasswordResetToken.query().where('userId', user.id), 1)
+  })
+
+  test('changes the password only with the current one and invalidates reset links', async ({
+    client,
+    assert,
+  }) => {
+    const fakeMailer = mail.fake()
+    const user = await User.create({
+      email: 'password-change@example.test',
+      password: 'Qa-Test-2026!',
+      emailVerifiedAt: DateTime.utc(),
+    })
+    const previousAuthVersion = user.authVersion
+    await new PasswordResetService().request(user.email)
+    assert.lengthOf(await PasswordResetToken.query().where('userId', user.id), 1)
+
+    const rejected = await client
+      .post('/account/password')
+      .redirects(0)
+      .withSession({ authVersion: user.authVersion })
+      .loginAs(user)
+      .withCsrfToken()
+      .form({
+        currentPassword: 'wrong-password',
+        password: 'New-Qa-Test-2026!',
+        passwordConfirmation: 'New-Qa-Test-2026!',
+      })
+    rejected.assertStatus(302)
+    rejected.assertHeader('location', '/account/security/password')
+    assert.lengthOf(await PasswordResetToken.query().where('userId', user.id), 1)
+
+    const changed = await client
+      .post('/account/password')
+      .redirects(0)
+      .withSession({ authVersion: user.authVersion })
+      .loginAs(user)
+      .withCsrfToken()
+      .form({
+        currentPassword: 'Qa-Test-2026!',
+        password: 'New-Qa-Test-2026!',
+        passwordConfirmation: 'New-Qa-Test-2026!',
+      })
+    changed.assertStatus(302)
+    changed.assertHeader('location', '/login')
+    await user.refresh()
+    assert.equal(user.authVersion, previousAuthVersion + 1)
+    assert.lengthOf(await PasswordResetToken.query().where('userId', user.id), 0)
+    const verifiedUser = await User.verifyCredentials(user.email, 'New-Qa-Test-2026!')
+    assert.equal(verifiedUser.id, user.id)
+    assert.include(String(fakeMailer.messages.sent().at(-1)?.nodeMailerMessage.text), 'Hasło')
   })
 
   test('deletes the account only after password and explicit confirmation', async ({

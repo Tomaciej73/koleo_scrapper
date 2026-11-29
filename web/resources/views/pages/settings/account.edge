@@ -1,5 +1,6 @@
 @layouts.settings({ title: 'Konto i bezpieczeństwo' })
   <div class="account-settings">
+    @if(section === 'profile')
     <section class="account-section">
       <div>
         <span class="eyebrow">Profil</span>
@@ -193,6 +194,7 @@
       @end
     </section>
 
+    @elseif(section === 'totp')
     <section class="account-section" id="account-totp">
       <div>
         <span class="eyebrow">Bezpieczeństwo</span>
@@ -365,10 +367,39 @@
       @end
     </section>
 
+    @elseif(section === 'sessions')
     <div id="account-session-panel" data-session-list-url="{{ urlFor('account.sessions.index') }}">
       @include('partials/account_session_panel')
     </div>
 
+    @elseif(section === 'password')
+    <section class="account-section">
+      <div>
+        <span class="eyebrow">Bezpieczeństwo</span>
+        <h2>Hasło</h2>
+        <p>Podaj aktualne hasło i ustaw nowe. Po zmianie wylogujemy wszystkie sesje i wyślemy powiadomienie e-mail.</p>
+      </div>
+      @form({ route: 'account.password', method: 'POST', class: 'account-form', 'data-session-ending-form': '' })
+        @field.root({ name: 'currentPassword' })
+          @!field.label({ text: 'Aktualne hasło' })
+          @!input.control({ type: 'password', autocomplete: 'current-password', maxlength: passwordMaxLength, required: true })
+          @!field.error()
+        @end
+        @field.root({ name: 'password' })
+          @!field.label({ text: 'Nowe hasło' })
+          @!input.control({ type: 'password', autocomplete: 'new-password', minlength: passwordMinLength, maxlength: passwordMaxLength, required: true })
+          @!field.error()
+        @end
+        @field.root({ name: 'passwordConfirmation' })
+          @!field.label({ text: 'Powtórz nowe hasło' })
+          @!input.control({ type: 'password', autocomplete: 'new-password', minlength: passwordMinLength, maxlength: passwordMaxLength, required: true })
+          @!field.error()
+        @end
+        <button type="submit" class="btn btn--primary">Zmień hasło</button>
+      @end
+    </section>
+
+    @elseif(section === 'data')
     <section class="account-section">
       <div>
         <span class="eyebrow">Twoje dane</span>
@@ -433,5 +464,6 @@
         @end
       </details>
     </section>
+    @end
   </div>
 @end

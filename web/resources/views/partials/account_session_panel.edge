@@ -7,7 +7,7 @@
   </div>
   @if(!sessionTrackingAvailable)
     <div class="notice notice--error">
-      @svg('lucide:triangle-alert', { width: 18, height: 18 })
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.3 3.9-8.2 14.2A2 2 0 0 0 3.8 21h16.4a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
       <div>
         <strong>Lista sesji jest niedostępna</strong>
         <span>Ustaw SESSION_DRIVER=database albo memory.</span>
@@ -19,7 +19,7 @@
     <div class="session-list">
       @each(item in sessions)
         <article class="session-item">
-          <div class="session-item__icon">@svg('lucide:monitor-smartphone', { width: 18, height: 18 })</div>
+          <div class="session-item__icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="15" height="12" rx="2"/><path d="M7 19h5"/><path d="M9.5 15v4"/><rect x="18" y="8" width="4" height="12" rx="1"/></svg></div>
           <div class="session-item__body">
             <strong>
               {{ item.userAgent }}
@@ -44,26 +44,26 @@
       'x-on:submit': 'handleSubmit($event)',
     })
       <button type="submit" class="btn btn--secondary" x-bind:disabled="submitting">
-        @svg('lucide:log-out', { width: 16, height: 16 })
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
         Wyloguj wszystkie sesje
       </button>
     @end
   @end
 </section>
 
-<section class="account-section" id="account-session-history">
-  <div>
+<details class="account-section session-history" id="account-session-history" data-session-history>
+  <summary class="session-history__summary">
     <span class="eyebrow">Bezpieczeństwo</span>
     <h2>Historia sesji</h2>
-    <p>Ostatnie zakończone logowania. Starszych sesji sprzed włączenia historii nie da się odtworzyć.</p>
-  </div>
+    <p>Ostatnie zakończone logowania (maksymalnie {{ sessionHistoryDisplayLimit }}). Rozwiń, aby je zobaczyć.</p>
+  </summary>
   @if(sessionHistory.length === 0)
     <p class="account-muted">Brak zakończonych sesji w historii.</p>
   @else
-    <div class="session-list">
+    <div class="session-list session-list--scroll">
       @each(item in sessionHistory)
         <article class="session-item">
-          <div class="session-item__icon">@svg('lucide:history', { width: 18, height: 18 })</div>
+          <div class="session-item__icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></div>
           <div class="session-item__body">
             <strong>{{ item.userAgent }}</strong>
             <span>{{ item.statusLabel }}{{ item.endedAtLabel ? `: ${item.endedAtLabel}` : '' }}</span>
@@ -74,4 +74,4 @@
       @end
     </div>
   @end
-</section>
+</details>
