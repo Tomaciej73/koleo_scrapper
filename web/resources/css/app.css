@@ -2767,6 +2767,10 @@ input {
     padding: 20px;
   }
 
+  .route-preview::before {
+    inset: 0;
+  }
+
   .route-preview__route,
   .watch-card__route {
     grid-template-columns: 1fr;

@@ -17,6 +17,7 @@
         type: 'email',
         autocomplete: 'username',
         placeholder: 'ty@example.com',
+        required: true,
         maxlength: emailMaxLength,
       })
       @!field.error()
@@ -27,6 +28,7 @@
         type: 'password',
         autocomplete: 'current-password',
         placeholder: '••••••••',
+        required: true,
         maxlength: passwordMaxLength,
       })
       @!field.error()

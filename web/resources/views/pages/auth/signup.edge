@@ -23,6 +23,7 @@
         type: 'email',
         autocomplete: 'email',
         placeholder: 'ty@example.com',
+        required: true,
         maxlength: emailMaxLength,
       })
       @!field.error()
@@ -33,6 +34,7 @@
         type: 'password',
         autocomplete: 'new-password',
         placeholder: '••••••••',
+        required: true,
         maxlength: passwordMaxLength,
       })
       <span class="field__hint">Od {{ passwordMinLength }} do {{ passwordMaxLength }} znaków.</span>
@@ -44,6 +46,7 @@
         type: 'password',
         autocomplete: 'new-password',
         placeholder: '••••••••',
+        required: true,
         maxlength: passwordMaxLength,
       })
       @!field.error()
