@@ -718,31 +718,43 @@ input {
 /* ==========================================================================
    App layout
    ========================================================================== */
-.subnav {
-  height: 48px;
+.app-shell {
   display: flex;
-  align-items: center;
-  max-width: 100%;
-  overflow-x: auto;
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+.subnav {
+  display: flex;
+  min-height: 48px;
   border-bottom: 1px solid var(--line);
   background: var(--card);
 }
 .subnav__inner {
   display: flex;
-  align-items: center;
-  gap: 22px;
+  flex-wrap: wrap;
+  align-items: stretch;
+  column-gap: 22px;
+  width: 100%;
+  min-width: 0;
   padding: 0 30px;
-  height: 100%;
 }
 .subnav__item {
-  height: 100%;
+  min-height: 48px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  min-width: 0;
+  padding: 8px 0;
   font-size: 14px;
   font-weight: 500;
   color: var(--muted);
   position: relative;
+}
+.subnav__item svg {
+  flex: none;
 }
 .subnav__item:hover {
   color: var(--ink);
@@ -760,9 +772,17 @@ input {
   background: var(--ink);
 }
 .app-main {
-  min-height: calc(100vh - 108px);
   display: flex;
+  flex: 1;
+  min-height: 0;
   background: var(--paper);
+}
+
+@media (max-width: 480px) {
+  .subnav__inner {
+    column-gap: 16px;
+    padding-inline: 16px;
+  }
 }
 
 /* ==========================================================================
