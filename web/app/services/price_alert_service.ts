@@ -9,6 +9,10 @@ import MetricsService from '#services/metrics_service'
 import NbpExchangeRateService from '#services/nbp_exchange_rate_service'
 import { czkToPlnCents } from '#services/price_format_service'
 import { KoleoCircuitOpenError } from '#services/koleo_circuit_breaker_service'
+import {
+  resolveNotificationRule,
+  selectNotificationTrigger,
+} from '#services/notification_rule_service'
 import env from '#start/env'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
@@ -187,13 +191,28 @@ export default class PriceAlertService {
         watch.arrivalTime = connection.arrival
         watch.arrivalDate = DateTime.fromISO(connection.arrivalDate, { zone: timezone })
         watch.trainName = connection.trains
+        const previousTicketAvailability = watch.lastTicketAvailability
+        const notificationRule = resolveNotificationRule(watch.notificationRule)
         watch.lastTicketAvailability = connection.ticketAvailability
         watch.lastAvailabilityMessage = connection.availabilityMessage
+        if (connection.ticketAvailability === 'unavailable') {
+          watch.availabilityAlertEventId = null
+        } else if (
+          notificationRule === 'availability' &&
+          previousTicketAvailability === 'unavailable' &&
+          connection.ticketAvailability === 'available' &&
+          !watch.availabilityAlertEventId
+        ) {
+          watch.availabilityAlertEventId = randomUUID()
+        }
 
         if (connection.priceCents === null) {
           watch.lastErrorMessage = null
           watch.lastErrorAt = null
           await watch.save()
+          if (notificationRule === 'availability' && watch.availabilityAlertEventId) {
+            await this.queueAvailabilityAlert(outboxService, watch, null, summary, now)
+          }
           logger.info(
             {
               event: 'ticket_unavailable',
@@ -252,15 +271,21 @@ export default class PriceAlertService {
           targetMet === true &&
           (previousTargetMet === false ||
             (previousTargetMet === null && watch.lastNotifiedPriceCents === null))
-        const notificationReason = priceChanged
-          ? 'price_change'
-          : targetReached
-            ? needsPlnConversion && rateChanged && previousTargetMet === false
-              ? 'exchange_rate_target_reached'
-              : 'target_reached'
-            : null
+        const notificationReason = selectNotificationTrigger(notificationRule, {
+          priceChanged,
+          priceDropped,
+          targetReached,
+          exchangeRateTargetReached:
+            needsPlnConversion && rateChanged && previousTargetMet === false,
+          becameAvailable:
+            connection.ticketAvailability === 'available' &&
+            watch.availabilityAlertEventId !== null,
+        })
         const shouldNotify = notificationReason !== null
-        if (targetReached && !priceChanged) {
+        if (
+          notificationReason === 'target_reached' ||
+          notificationReason === 'exchange_rate_target_reached'
+        ) {
           targetStateBeforeUnqueuedAlert = previousTargetMet
         }
 
@@ -318,22 +343,32 @@ export default class PriceAlertService {
 
         let enqueueResult: EnqueueResult | 'not_requested' = 'not_requested'
         if (shouldNotify) {
-          const idempotencyEvent =
-            priceChanged && observation
-              ? `observation:${observation.id}`
-              : previousTargetMet === false
-                ? `target-crossed:${watch.targetPriceCurrency}:${watch.targetPriceCents}:${connection.priceCents}:${czkRate?.tableNumber}:${czkRate?.mid}`
-                : `target:${watch.targetPriceCurrency}:${watch.targetPriceCents}:${connection.priceCents}`
-          enqueueResult = await outboxService.enqueuePriceAlert(
-            watch,
-            previousPrice,
-            connection.priceCents,
-            idempotencyEvent,
-            { czkRate: needsPlnConversion ? czkRate : undefined, reason: notificationReason }
-          )
-          if (enqueueResult === 'queued') {
+          if (notificationReason === 'availability') {
+            enqueueResult = await this.queueAvailabilityAlert(
+              outboxService,
+              watch,
+              connection.priceCents,
+              summary,
+              now
+            )
+          } else {
+            const idempotencyEvent =
+              priceChanged && observation
+                ? `observation:${observation.id}`
+                : previousTargetMet === false
+                  ? `target-crossed:${watch.targetPriceCurrency}:${watch.targetPriceCents}:${connection.priceCents}:${czkRate?.tableNumber}:${czkRate?.mid}`
+                  : `target:${watch.targetPriceCurrency}:${watch.targetPriceCents}:${connection.priceCents}`
+            enqueueResult = await outboxService.enqueuePriceAlert(
+              watch,
+              previousPrice,
+              connection.priceCents,
+              idempotencyEvent,
+              { czkRate: needsPlnConversion ? czkRate : undefined, reason: notificationReason }
+            )
+          }
+          if (enqueueResult === 'queued' && notificationReason !== 'availability') {
             summary.alertsQueued += 1
-          } else if (enqueueResult === 'daily_limit') {
+          } else if (enqueueResult === 'daily_limit' && notificationReason !== 'availability') {
             summary.errors += 1
             if (targetStateBeforeUnqueuedAlert !== undefined) {
               watch.lastTargetMet = targetStateBeforeUnqueuedAlert
@@ -457,6 +492,35 @@ export default class PriceAlertService {
       .where('id', id)
       .where('processing_token', token)
       .update({ processing_token: null, processing_started_at: null })
+  }
+
+  private async queueAvailabilityAlert(
+    outboxService: AlertOutboxService,
+    watch: PriceWatch,
+    priceCents: number | null,
+    summary: AlertCheckSummary,
+    now: DateTime
+  ): Promise<EnqueueResult> {
+    if (!watch.availabilityAlertEventId) return 'duplicate'
+    const czkRate = watch.provider === 'cd' ? await this.exchangeRateService.getCzkRate() : null
+    const result = await outboxService.enqueueAvailabilityAlert(
+      watch,
+      priceCents,
+      watch.availabilityAlertEventId,
+      czkRate
+    )
+    if (result === 'queued' || result === 'duplicate') {
+      watch.availabilityAlertEventId = null
+      await watch.save()
+      if (result === 'queued') summary.alertsQueued += 1
+    } else {
+      summary.errors += 1
+      watch.lastErrorMessage = `Osiągnięto dzienny limit ${env.get('ALERT_DAILY_MAX_MESSAGES_PER_USER')} alertów.`
+      watch.lastErrorAt = now
+      await watch.save()
+      await new MetricsService().increment('worker_watch_errors_total')
+    }
+    return result
   }
 
   private async registerConnectionMiss(

@@ -2613,6 +2613,70 @@ input {
   overflow-wrap: anywhere;
 }
 
+.delivery-history__content {
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.delivery-history__list {
+  display: grid;
+  max-height: 260px;
+  gap: 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.delivery-history__list li {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+}
+
+.delivery-history__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.delivery-history__heading strong {
+  color: var(--ink);
+}
+
+.delivery-history__status {
+  flex: none;
+  font-weight: 700;
+}
+
+.delivery-history__status--ok {
+  color: var(--ok);
+}
+.delivery-history__status--error {
+  color: #b42318;
+}
+.delivery-history__status--pending {
+  color: #b45309;
+}
+.delivery-history__status--muted {
+  color: var(--muted);
+}
+
+.delivery-history__list p,
+.delivery-history__list small {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.delivery-history__note {
+  margin-top: 10px;
+  font-size: 11px;
+}
+
 .watch-card__schedule {
   display: flex;
   align-items: center;
@@ -2658,6 +2722,8 @@ input {
   border-radius: 12px;
   background: var(--card);
   box-shadow: 0 18px 50px -20px rgba(10, 10, 11, 0.4);
+  max-height: 75vh;
+  overflow-y: auto;
 }
 
 .watch-card__schedule > div {

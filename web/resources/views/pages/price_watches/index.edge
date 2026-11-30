@@ -49,8 +49,7 @@
       <p class="availability-disclaimer">
         @svg('lucide:info', { width: 14, height: 14 })
         Worker śledzi publiczne ceny wybranego źródła dla jednego pasażera bez ulgi.
-        Każda zmiana ceny - wzrost albo spadek - uruchamia
-        alert; ustawiony próg jest dodatkowym warunkiem powiadomienia.
+        Moment wysłania alertu zależy od reguły wybranej dla każdej obserwacji.
       </p>
     @end
     @if(watchItems.some((item) => item.watch.provider === 'cd'))
@@ -322,6 +321,43 @@
               </div>
             </details>
 
+            <details class="price-history delivery-history">
+              <summary>
+                <span>
+                  @svg('lucide:send', { width: 16, height: 16 })
+                  Historia powiadomień ({{ item.deliveryHistory.length }})
+                </span>
+                @svg('lucide:chevron-down', { width: 16, height: 16 })
+              </summary>
+              <div class="delivery-history__content">
+                @if(item.deliveryHistory.length)
+                  <ol class="delivery-history__list">
+                    @each(delivery in item.deliveryHistory)
+                      <li>
+                        <div class="delivery-history__heading">
+                          <strong>{{ delivery.alertLabel }} · {{ delivery.channelLabel }}</strong>
+                          <span class="delivery-history__status delivery-history__status--{{ delivery.statusKind }}">{{ delivery.statusLabel }}</span>
+                        </div>
+                        <time datetime="{{ delivery.occurredAt.toISO() }}">
+                          {{ delivery.occurredAt.setZone(appTimezone).toFormat('dd.LL.yyyy HH:mm') }}
+                        </time>
+                        <p>{{ delivery.detail }}</p>
+                        @if(delivery.nextAttemptAt)
+                          <small>Kolejna próba około {{ delivery.nextAttemptAt.setZone(appTimezone).toFormat('dd.LL.yyyy HH:mm') }}.</small>
+                        @end
+                        @if(delivery.attemptCount > 0 && delivery.statusKind !== 'ok')
+                          <small>Próby wysyłki: {{ delivery.attemptCount }}.</small>
+                        @end
+                      </li>
+                    @end
+                  </ol>
+                  <p class="delivery-history__note">Status „Przekazano” potwierdza przyjęcie przez serwer pocztowy lub bramkę SMS, nie odebranie wiadomości. Pokazywane są ostatnie {{ item.deliveryHistory.length }} wpisy.</p>
+                @else
+                  <p>Nie wysłano jeszcze alertu dla tej obserwacji.</p>
+                @end
+              </div>
+            </details>
+
             <div class="watch-card__schedule">
               <div>
                 @svg('lucide:timer-reset', { width: 16, height: 16 })
@@ -387,6 +423,16 @@
                       'x-on:submit': 'handleSubmit($event)',
                     })
                       <label>
+                        <span>Kiedy wysłać alert</span>
+                        <select name="notificationRule" required>
+                          <option value="all_changes" {{ watch.notificationRule === 'all_changes' ? 'selected' : '' }}>Każda zmiana ceny + opcjonalny próg</option>
+                          <option value="drops_only" {{ watch.notificationRule === 'drops_only' ? 'selected' : '' }}>Tylko spadek ceny</option>
+                          <option value="target_only" {{ watch.notificationRule === 'target_only' ? 'selected' : '' }}>Tylko osiągnięcie progu</option>
+                          <option value="availability" {{ watch.notificationRule === 'availability' ? 'selected' : '' }}>Bilet znów dostępny</option>
+                        </select>
+                        <small>Przy „Bilet znów dostępny” powiadomimy, gdy wcześniej niedostępny bilet będzie można ponownie kupić.</small>
+                      </label>
+                      <label>
                         <span>Próg ceny (PLN)</span>
                         <input
                           type="number"
@@ -397,8 +443,8 @@
                           required
                         />
                         <small>
-                          Każda zmiana ceny uruchamia alert. Wpisz 0, aby wyłączyć
-                          dodatkowe powiadomienie o osiągnięciu progu.
+                          Próg działa tylko przy regule „Każda zmiana” lub „Tylko osiągnięcie progu”.
+                          Dla tej drugiej musi być większy od zera. W pozostałych regułach możesz wpisać 0.
                           @if(watch.provider === 'cd')
                             Cenę ČD przeliczamy po kursie NBP podczas sprawdzania.
                           @end

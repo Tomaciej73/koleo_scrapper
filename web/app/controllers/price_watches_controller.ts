@@ -27,6 +27,7 @@ import {
   formatPriceWithConversion,
 } from '#services/price_format_service'
 import SmsGatewayService from '#services/sms_gateway_service'
+import AlertDeliveryHistoryService from '#services/alert_delivery_history_service'
 
 export default class PriceWatchesController {
   async index({ auth, request, view }: HttpContext) {
@@ -94,6 +95,11 @@ export default class PriceWatchesController {
     }
 
     const historyLimit = Math.max(2, env.get('PRICE_HISTORY_DISPLAY_LIMIT') ?? 30)
+    const deliveryHistoryByWatch = await new AlertDeliveryHistoryService().forWatches(
+      user.id,
+      visibleWatches.map((watch) => watch.id),
+      historyLimit
+    )
     const watchItems = visibleWatches.map((watch) => {
       const legacyCzkTarget =
         watch.provider === 'cd' &&
@@ -165,6 +171,7 @@ export default class PriceWatchesController {
 
       return {
         watch,
+        deliveryHistory: deliveryHistoryByWatch.get(watch.id) ?? [],
         initialPriceCents,
         arrivalDate,
         arrivalDayOffset,
@@ -183,11 +190,17 @@ export default class PriceWatchesController {
               ? ''
               : (targetPricePlnCents / 100).toFixed(2),
         targetPriceLabel:
-          watch.targetPriceCents === null
-            ? 'każda zmiana'
-            : legacyCzkTarget
-              ? `każda zmiana + dotychczasowy próg ≤ ${formatPriceWithConversion(watch.targetPriceCents, 'cd', czkRate)}`
-              : `każda zmiana + próg ≤ ${formatPrice(watch.targetPriceCents, 'koleo')}`,
+          watch.notificationRule === 'drops_only'
+            ? 'tylko spadki ceny'
+            : watch.notificationRule === 'availability'
+              ? 'bilet znów dostępny'
+              : watch.notificationRule === 'target_only'
+                ? `tylko próg ≤ ${legacyCzkTarget ? formatPriceWithConversion(watch.targetPriceCents, 'cd', czkRate) : formatPrice(watch.targetPriceCents, 'koleo')}`
+                : watch.targetPriceCents === null
+                  ? 'każda zmiana'
+                  : legacyCzkTarget
+                    ? `każda zmiana + dotychczasowy próg ≤ ${formatPriceWithConversion(watch.targetPriceCents, 'cd', czkRate)}`
+                    : `każda zmiana + próg ≤ ${formatPrice(watch.targetPriceCents, 'koleo')}`,
         legacyCzkTarget: legacyCzkTarget ? formatPrice(watch.targetPriceCents, 'cd') : null,
         priceHistory: [...priceHistory].reverse().slice(0, 8),
         chartDots,
@@ -218,6 +231,11 @@ export default class PriceWatchesController {
   async store({ auth, request, response, session }: HttpContext) {
     const payload = await request.validateUsing(priceWatchValidator)
     const notificationChannel = payload.notificationChannel ?? 'email'
+    const notificationRule = payload.notificationRule ?? 'all_changes'
+    if (notificationRule === 'target_only' && !payload.targetPrice) {
+      session.flash('error', 'Dla reguły „Tylko osiągnięcie progu” podaj cenę większą od zera.')
+      return response.redirect().back()
+    }
     if (notificationChannel !== 'email' && !this.smsAvailable(auth.user!)) {
       session.flash(
         'error',
@@ -298,6 +316,7 @@ export default class PriceWatchesController {
       targetPriceCents: payload.targetPrice ? Math.round(payload.targetPrice * 100) : null,
       targetPriceCurrency: 'PLN',
       notificationChannel,
+      notificationRule,
       notificationDestination: auth.user!.email,
       checkIntervalMinutes,
       nextCheckAt: DateTime.utc(),
@@ -311,6 +330,7 @@ export default class PriceWatchesController {
         verifiedConnection?.ticketAvailability ?? payload.ticketAvailability ?? 'unknown',
       lastAvailabilityMessage:
         verifiedConnection?.availabilityMessage ?? payload.availabilityMessage ?? null,
+      availabilityAlertEventId: null,
       status: 'active',
     }
 
@@ -413,6 +433,11 @@ export default class PriceWatchesController {
       .where('userId', auth.user!.id)
       .firstOrFail()
     const notificationChannel = payload.notificationChannel ?? watch.notificationChannel
+    const notificationRule = payload.notificationRule ?? watch.notificationRule
+    if (notificationRule === 'target_only' && payload.targetPrice <= 0) {
+      session.flash('error', 'Dla reguły „Tylko osiągnięcie progu” podaj cenę większą od zera.')
+      return response.redirect().back()
+    }
     if (
       notificationChannel !== 'email' &&
       notificationChannel !== watch.notificationChannel &&
@@ -427,12 +452,19 @@ export default class PriceWatchesController {
 
     const targetPriceCents =
       payload.targetPrice === 0 ? null : Math.round(payload.targetPrice * 100)
-    if (watch.targetPriceCents !== targetPriceCents || watch.targetPriceCurrency !== 'PLN') {
+    const ruleChanged = watch.notificationRule !== notificationRule
+    if (
+      watch.targetPriceCents !== targetPriceCents ||
+      watch.targetPriceCurrency !== 'PLN' ||
+      ruleChanged
+    ) {
       watch.lastTargetMet = targetPriceCents === null ? null : false
     }
     watch.targetPriceCents = targetPriceCents
     watch.targetPriceCurrency = 'PLN'
     watch.notificationChannel = notificationChannel
+    watch.notificationRule = notificationRule
+    if (ruleChanged) watch.availabilityAlertEventId = null
     watch.checkIntervalMinutes = this.normalizeCheckInterval(payload.checkIntervalMinutes)
     if (watch.status === 'active') {
       watch.nextCheckAt = DateTime.utc()
@@ -447,6 +479,13 @@ export default class PriceWatchesController {
         .where('channel', excludedChannel)
         .whereIn('status', ['pending', 'retry'])
         .update({ status: 'failed', last_error: 'Kanał powiadomień został zmieniony.' })
+    }
+    if (ruleChanged) {
+      await db
+        .from('alert_outbox')
+        .where('price_watch_id', watch.id)
+        .whereIn('status', ['pending', 'retry'])
+        .update({ status: 'failed', last_error: 'Zasada alertu została zmieniona.' })
     }
 
     session.flash('success', 'Ustawienia obserwacji zostały zapisane.')

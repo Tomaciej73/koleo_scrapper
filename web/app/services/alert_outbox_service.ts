@@ -29,8 +29,6 @@ export default class AlertOutboxService {
     const idempotencyKey = idempotencyEvent
       ? `price-watch:${watch.id}:${idempotencyEvent}`
       : `price-watch:${watch.id}:transition:${previousPriceCents}:${currentPriceCents}`
-    const timezone = env.get('APP_TIMEZONE') ?? 'Europe/Warsaw'
-    const dayStart = DateTime.now().setZone(timezone).startOf('day').toUTC()
     const czkRate =
       watch.provider === 'cd'
         ? options.czkRate === undefined
@@ -45,6 +43,44 @@ export default class AlertOutboxService {
       options.reason
     )
 
+    return this.enqueue(watch, {
+      idempotencyKey,
+      alertType: 'price',
+      previousPriceCents,
+      priceCents: currentPriceCents,
+      ...message,
+    })
+  }
+
+  async enqueueAvailabilityAlert(
+    watch: PriceWatch,
+    priceCents: number | null,
+    eventId: string,
+    czkRate: CzkExchangeRate | null = null
+  ): Promise<EnqueueResult> {
+    const message = new NotificationService().buildTicketAvailability(watch, priceCents, czkRate)
+    return this.enqueue(watch, {
+      idempotencyKey: `price-watch:${watch.id}:availability:${eventId}`,
+      alertType: 'availability',
+      previousPriceCents: null,
+      priceCents,
+      ...message,
+    })
+  }
+
+  private async enqueue(
+    watch: PriceWatch,
+    alert: {
+      idempotencyKey: string
+      alertType: 'price' | 'availability'
+      previousPriceCents: number | null
+      priceCents: number | null
+      subject: string
+      content: string
+    }
+  ): Promise<EnqueueResult> {
+    const timezone = env.get('APP_TIMEZONE') ?? 'Europe/Warsaw'
+    const dayStart = DateTime.now().setZone(timezone).startOf('day').toUTC()
     return db.transaction(async (trx) => {
       const user = await User.query({ client: trx })
         .where('id', watch.userId)
@@ -52,7 +88,7 @@ export default class AlertOutboxService {
         .firstOrFail()
 
       const existing = await AlertOutbox.query({ client: trx })
-        .whereIn('idempotencyKey', [idempotencyKey, `${idempotencyKey}:sms`])
+        .whereIn('idempotencyKey', [alert.idempotencyKey, `${alert.idempotencyKey}:sms`])
         .first()
       if (existing) {
         return 'duplicate'
@@ -83,14 +119,16 @@ export default class AlertOutboxService {
         await AlertOutbox.create(
           {
             deliveryId: randomUUID(),
-            idempotencyKey: channel === 'email' ? idempotencyKey : `${idempotencyKey}:sms`,
+            idempotencyKey:
+              channel === 'email' ? alert.idempotencyKey : `${alert.idempotencyKey}:sms`,
+            alertType: alert.alertType,
             channel,
             userId: user.id,
             priceWatchId: watch.id,
-            priceCents: currentPriceCents,
-            previousPriceCents,
-            subject: message.subject,
-            body: message.content,
+            priceCents: alert.priceCents,
+            previousPriceCents: alert.previousPriceCents,
+            subject: alert.subject,
+            body: alert.content,
             status: 'pending',
             attemptCount: 0,
             availableAt: DateTime.utc(),
@@ -195,7 +233,7 @@ export default class AlertOutboxService {
           alert.lastError = null
           await alert.save()
 
-          if (alert.priceWatchId !== null) {
+          if (alert.priceWatchId !== null && alert.alertType === 'price') {
             const watch = await PriceWatch.query({ client: trx })
               .where('id', alert.priceWatchId)
               .forUpdate()
@@ -214,6 +252,7 @@ export default class AlertOutboxService {
             outboxId: alert.id,
             deliveryId: alert.deliveryId,
             channel: alert.channel,
+            alertType: alert.alertType,
             watchId: alert.priceWatchId,
             previousPriceCents: alert.previousPriceCents,
             currentPriceCents: alert.priceCents,

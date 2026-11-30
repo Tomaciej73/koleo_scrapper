@@ -175,6 +175,7 @@ export class PriceWatchSchema extends BaseModel {
   static $columns = [
     'arrivalDate',
     'arrivalTime',
+    'availabilityAlertEventId',
     'baselinePriceCents',
     'checkIntervalMinutes',
     'connectionMissCount',
@@ -198,6 +199,7 @@ export class PriceWatchSchema extends BaseModel {
     'lowestPriceCents',
     'nextCheckAt',
     'notificationChannel',
+    'notificationRule',
     'notificationDestination',
     'origin',
     'originStationId',
@@ -217,6 +219,8 @@ export class PriceWatchSchema extends BaseModel {
   declare arrivalDate: DateTime | null
   @column()
   declare arrivalTime: string | null
+  @column()
+  declare availabilityAlertEventId: string | null
   @column()
   declare baselinePriceCents: number | null
   @column()
@@ -263,6 +267,8 @@ export class PriceWatchSchema extends BaseModel {
   declare nextCheckAt: DateTime | null
   @column()
   declare notificationChannel: string
+  @column()
+  declare notificationRule: string
   @column()
   declare notificationDestination: string
   @column()

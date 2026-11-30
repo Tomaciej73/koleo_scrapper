@@ -279,20 +279,24 @@ export default class NotificationService {
     const subjectPrefix =
       reason === 'exchange_rate_target_reached'
         ? 'Próg PLN osiągnięty po zmianie kursu NBP'
-        : priceDropped
-          ? 'Cena spadła'
-          : priceIncreased
-            ? 'Cena wzrosła'
-            : 'Cena osiągnęła próg'
+        : reason === 'target_reached'
+          ? 'Cena osiągnęła próg'
+          : priceDropped
+            ? 'Cena spadła'
+            : priceIncreased
+              ? 'Cena wzrosła'
+              : 'Cena osiągnęła próg'
     const subject = `${subjectPrefix}: ${watch.origin} → ${watch.destination}`
     const content = [
       reason === 'exchange_rate_target_reached'
         ? `Cena połączenia ${watch.origin} → ${watch.destination} w CZK nie zmieniła się. Po przeliczeniu według nowego kursu wynosi ${current} i spełnia próg ${formatPrice(watch.targetPriceCents, 'koleo')}.`
-        : priceDropped
-          ? `Cena połączenia ${watch.origin} → ${watch.destination} spadła z ${previous} do ${current}.`
-          : priceIncreased
-            ? `Cena połączenia ${watch.origin} → ${watch.destination} wzrosła z ${previous} do ${current}.`
-            : `Cena połączenia ${watch.origin} → ${watch.destination} wynosi ${current} i spełnia ustawiony próg.`,
+        : reason === 'target_reached'
+          ? `Cena połączenia ${watch.origin} → ${watch.destination} wynosi ${current} i spełnia ustawiony próg.`
+          : priceDropped
+            ? `Cena połączenia ${watch.origin} → ${watch.destination} spadła z ${previous} do ${current}.`
+            : priceIncreased
+              ? `Cena połączenia ${watch.origin} → ${watch.destination} wzrosła z ${previous} do ${current}.`
+              : `Cena połączenia ${watch.origin} → ${watch.destination} wynosi ${current} i spełnia ustawiony próg.`,
       `Wyjazd: ${watch.travelDate.toISODate()} o ${watch.departureTime}.`,
       watch.trainName ? `Pociąg: ${watch.trainName}.` : null,
       watch.provider === 'cd'
@@ -305,6 +309,27 @@ export default class NotificationService {
       .join('\n')
 
     return { subject, content }
+  }
+
+  buildTicketAvailability(
+    watch: PriceWatch,
+    priceCents: number | null,
+    czkRate: CzkExchangeRate | null = null
+  ) {
+    return {
+      subject: `Bilet znów dostępny: ${watch.origin} → ${watch.destination}`,
+      content: [
+        `Bilet na połączenie ${watch.origin} → ${watch.destination} jest ponownie dostępny do zakupu.`,
+        priceCents === null
+          ? 'Dostawca nie podał aktualnej ceny. Sprawdź ją przed zakupem.'
+          : `Aktualna cena: ${formatPriceWithConversion(priceCents, watch.provider, czkRate)}.`,
+        `Wyjazd: ${watch.travelDate.toISODate()} o ${watch.departureTime}.`,
+        watch.trainName ? `Pociąg: ${watch.trainName}.` : null,
+        'Dostępność zakupu nie oznacza gwarancji miejsca siedzącego.',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    }
   }
 
   async sendQueuedAlert(alert: AlertOutbox, recipient: string): Promise<NotificationResult> {

@@ -483,6 +483,16 @@
                         @end
 
                         <label>
+                          <span>Kiedy wysłać alert</span>
+                          <select name="notificationRule" required>
+                            <option value="all_changes">Każda zmiana ceny + opcjonalny próg</option>
+                            <option value="drops_only">Tylko spadek ceny</option>
+                            <option value="target_only">Tylko osiągnięcie progu</option>
+                            <option value="availability">Bilet znów dostępny</option>
+                          </select>
+                          <small>Próg działa przy „Każda zmiana” lub „Tylko osiągnięcie progu”. Ostatnia reguła reaguje na zmianę z niedostępnego biletu na dostępny.</small>
+                        </label>
+                        <label>
                           <span>Maksymalna cena do alertu w PLN (opcjonalnie)</span>
                           <input
                             type="number"
@@ -492,8 +502,8 @@
                             placeholder="np. 65.00"
                           />
                           <small>
-                            Alert przyjdzie przy każdej zmianie ceny. Próg podajesz w PLN
-                            i dodatkowo powiadomi przy pierwszym potwierdzeniu ceny równej lub niższej.
+                            Przy regule „Tylko osiągnięcie progu” cena jest obowiązkowa. Przy regule „Każda zmiana” próg daje dodatkowe powiadomienie po jego osiągnięciu.
+                            Próg podajesz w PLN.
                             @if(connection.provider === 'cd')
                               Cena ČD jest przeliczana po kursie NBP podczas sprawdzania progu.
                             @end

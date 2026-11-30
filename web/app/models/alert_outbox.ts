@@ -20,10 +20,13 @@ export default class AlertOutbox extends BaseModel {
   declare priceWatchId: number | null
 
   @column()
-  declare priceCents: number
+  declare priceCents: number | null
 
   @column()
-  declare previousPriceCents: number
+  declare previousPriceCents: number | null
+
+  @column()
+  declare alertType: 'price' | 'availability'
 
   @column()
   declare subject: string
