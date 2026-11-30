@@ -722,6 +722,8 @@ input {
   height: 48px;
   display: flex;
   align-items: center;
+  max-width: 100%;
+  overflow-x: auto;
   border-bottom: 1px solid var(--line);
   background: var(--card);
 }
@@ -1423,6 +1425,7 @@ input {
   }
   .watch-filter__list {
     flex-direction: row;
+    flex-wrap: wrap;
   }
   .watch-filter__item {
     width: max-content;
@@ -1896,6 +1899,12 @@ input {
 .search-field__help:focus-visible .search-field__help-tooltip {
   opacity: 1;
   visibility: visible;
+}
+
+@media (max-width: 720px) {
+  .search-field__help-tooltip {
+    left: -80px;
+  }
 }
 
 .search-field {

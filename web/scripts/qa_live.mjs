@@ -150,6 +150,7 @@ try {
   for (const [label, viewport] of [
     ['desktop', { width: 1365, height: 900 }],
     ['telefon', { width: 390, height: 844 }],
+    ['mały telefon', { width: 320, height: 700 }],
   ]) {
     await checkGuest(viewport, label)
     await checkAuthenticated(viewport, label)
