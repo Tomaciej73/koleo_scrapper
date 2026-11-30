@@ -510,7 +510,7 @@ export default class PriceWatchesController {
     )
     session.flash(
       'success',
-      `Sprawdzono ${summary.checked} obserwacji. Zmiany: ${summary.priceChanges} (spadki: ${summary.priceDrops}, wzrosty: ${summary.priceIncreases}), bez zmian: ${summary.unchanged}, alerty w kolejce: ${summary.alertsQueued}, wysłane: ${summary.delivered}, błędy: ${summary.errors}.`
+      `Sprawdzone obserwacje: ${summary.checked}. Zmiany: ${summary.priceChanges} (spadki: ${summary.priceDrops}, wzrosty: ${summary.priceIncreases}), bez zmian: ${summary.unchanged}, alerty w kolejce: ${summary.alertsQueued}, wysłane: ${summary.delivered}, błędy: ${summary.errors}.`
     )
     return response.redirect().toRoute('price_watches.index')
   }
