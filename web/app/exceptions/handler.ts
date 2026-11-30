@@ -1,7 +1,14 @@
 import app from '@adonisjs/core/services/app'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
 import { errors as authErrors } from '@adonisjs/auth'
+import { cspFactory } from '@adonisjs/shield/guards'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
+import shieldConfig from '#config/shield'
+
+const applyErrorCsp = cspFactory(shieldConfig.csp)
+const cspHeaderName = shieldConfig.csp.reportOnly
+  ? 'Content-Security-Policy-Report-Only'
+  : 'Content-Security-Policy'
 
 export default class HttpExceptionHandler extends ExceptionHandler {
   /**
@@ -35,6 +42,11 @@ export default class HttpExceptionHandler extends ExceptionHandler {
    * response to the client
    */
   async handle(error: unknown, ctx: HttpContext) {
+    // Unmatched routes skip router middleware (including Shield), but still render HTML error pages.
+    if (!ctx.response.response.hasHeader(cspHeaderName)) {
+      await applyErrorCsp(ctx)
+    }
+
     if (error instanceof authErrors.E_UNAUTHORIZED_ACCESS) {
       return super.handle(
         new authErrors.E_UNAUTHORIZED_ACCESS('Zaloguj się, aby kontynuować.', {

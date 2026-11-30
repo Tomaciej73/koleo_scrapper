@@ -15,6 +15,7 @@ test.group('Page metadata', () => {
     for (const [path, title] of pages) {
       const response = await client.get(path)
       response.assertStatus(200)
+      assert.include(response.header('cache-control') ?? '', 'no-store')
       assert.include(response.text(), `<title>${title} - Koleo Watch</title>`)
       assert.include(
         response.text(),
@@ -25,5 +26,14 @@ test.group('Page metadata', () => {
     const favicon = await client.get('/favicon.svg')
     favicon.assertStatus(200)
     assert.match(favicon.header('content-type') ?? '', /^image\/svg\+xml/)
+    assert.notInclude(favicon.header('cache-control') ?? '', 'no-store')
+
+    const notFound = await client.get('/__missing_page_for_cache_test__')
+    notFound.assertStatus(404)
+    assert.include(notFound.header('cache-control') ?? '', 'no-store')
+    assert.include(
+      notFound.header('content-security-policy-report-only') ?? '',
+      "default-src 'self'"
+    )
   })
 })
