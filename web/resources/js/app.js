@@ -1,4 +1,5 @@
 import Alpine from '@alpinejs/csp'
+import { initSessionIdle } from './session_idle.js'
 
 Alpine.data('alert', function () {
   return {
@@ -514,9 +515,11 @@ if (document.documentElement.hasAttribute('data-private-page')) {
   const statusUrl = root.dataset.sessionStatusUrl
   let redirecting = false
   let eventSource
+  let eventStreamOpened = false
   const sessionPanel = document.getElementById('account-session-panel')
   let refreshingSessions = false
   let refreshSessionsAgain = false
+  let idleMonitor
 
   const leavePrivatePage = () => {
     if (redirecting) return
@@ -526,18 +529,27 @@ if (document.documentElement.hasAttribute('data-private-page')) {
     window.location.replace(root.dataset.loginUrl)
   }
 
-  const checkSession = async () => {
+  const checkSession = async (timeoutMs) => {
     if (redirecting || !statusUrl) return
     try {
       const response = await fetch(statusUrl, {
         credentials: 'same-origin',
         cache: 'no-store',
         headers: { Accept: 'application/json' },
+        ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
       })
-      if (response.status === 401 || response.redirected) leavePrivatePage()
+      if (response.status === 401 || response.redirected) {
+        leavePrivatePage()
+        return null
+      }
+      if (response.ok) {
+        idleMonitor?.sync(await response.json())
+        return true
+      }
     } catch {
       // A network error is not evidence that the session was revoked.
     }
+    return false
   }
 
   const refreshSessions = async () => {
@@ -576,9 +588,15 @@ if (document.documentElement.hasAttribute('data-private-page')) {
     eventSource = new EventSource(root.dataset.sessionEventsUrl)
     eventSource.addEventListener('revoked', leavePrivatePage)
     eventSource.addEventListener('sessions-changed', () => void refreshSessions())
-    eventSource.onopen = () => void refreshSessions()
+    eventSource.onopen = () => {
+      if (eventStreamOpened) void refreshSessions()
+      eventStreamOpened = true
+    }
     eventSource.onerror = () => void checkSession()
   }
+
+  idleMonitor = initSessionIdle({ root, refreshStatus: checkSession, leavePrivatePage })
+  void checkSession()
 
   sessionPanel?.addEventListener('click', (event) => {
     if (event.target instanceof Element && event.target.closest('[data-refresh-sessions]')) {

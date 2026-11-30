@@ -1,4 +1,5 @@
 import SessionManagementService from '#services/session_management_service'
+import SessionIdleService from '#services/session_idle_service'
 import type { HttpContext } from '@adonisjs/core/http'
 import { Readable } from 'node:stream'
 
@@ -31,8 +32,13 @@ export default class SessionLiveController {
     return response.stream(stream)
   }
 
-  status({ response }: HttpContext) {
+  status({ response, session }: HttpContext) {
     response.header('Cache-Control', 'private, no-store, max-age=0')
-    return response.noContent()
+    return response.ok(new SessionIdleService().status(session))
+  }
+
+  activity({ response, session }: HttpContext) {
+    response.header('Cache-Control', 'private, no-store, max-age=0')
+    return response.ok(new SessionIdleService().touch(session))
   }
 }

@@ -14,6 +14,7 @@
   data-private-page
   data-session-events-url="{{ urlFor('session.events') }}"
   data-session-status-url="{{ urlFor('session.status') }}"
+  data-session-activity-url="{{ urlFor('session.activity') }}"
   data-login-url="{{ urlFor('session.create') }}"
   data-theme="{{
     request.plainCookie('app_theme', {
@@ -36,6 +37,9 @@
       <div class="header__inner">
         @!logo({ size: 28 })
         <div class="header__right">
+          <button type="button" class="iconbtn" data-session-sound aria-label="Włącz dźwięk ostrzeżeń o sesji" title="Włącz dźwięk ostrzeżeń o sesji">
+            @svg('lucide:volume-2', { width: 18, height: 18 })
+          </button>
           @!themeToggle()
           @form({ route: 'session.destroy', method: 'POST', 'data-logout-form': true })
             <button type="submit" class="btn btn--secondary btn--sm">
@@ -63,6 +67,22 @@
     </nav>
 
     <div class="app-main">{{{ await $slots.main() }}}</div>
+    @form({ route: 'session.activity', method: 'POST', id: 'session-activity-form', hidden: true })
+    @end
+    <dialog id="session-idle-dialog" class="session-idle-dialog" aria-labelledby="session-idle-title" aria-describedby="session-idle-description">
+      <div class="session-idle-dialog__content">
+        <div class="session-idle-dialog__icon" aria-hidden="true">
+          @svg('lucide:clock-alert', { width: 24, height: 24 })
+        </div>
+        <h2 id="session-idle-title">Sesja wkrótce wygaśnie</h2>
+        <p id="session-idle-description">Nie wykryto aktywności. Kontynuować pracę?</p>
+        <p class="session-idle-dialog__countdown" aria-live="off">Wylogowanie za <strong data-idle-countdown></strong> s</p>
+        <div class="session-idle-dialog__actions">
+          <button type="button" class="btn btn--primary" data-idle-continue>Kontynuuj</button>
+          <button type="button" class="btn btn--secondary" data-idle-logout>Wyloguj teraz</button>
+        </div>
+      </div>
+    </dialog>
     @include('partials/flash_alerts')
   </body>
 </html>

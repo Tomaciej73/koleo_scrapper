@@ -4,6 +4,8 @@ import type { Authenticators } from '@adonisjs/auth/types'
 import { AUTH_VERSION_SESSION_KEY } from '#services/auth_session_service'
 import SecurityEventService from '#services/security_event_service'
 import SessionManagementService from '#services/session_management_service'
+import SessionIdleService from '#services/session_idle_service'
+import TotpRecoveryDisclosureService from '#services/totp_recovery_disclosure_service'
 
 /**
  * Auth middleware is used authenticate HTTP requests and deny
@@ -42,6 +44,23 @@ export default class AuthMiddleware {
       ctx.session.forget(AUTH_VERSION_SESSION_KEY)
       ctx.session.flash('error', 'Sesja wygasła. Zaloguj się ponownie.')
       return ctx.response.redirect(this.redirectTo)
+    }
+    const idle = new SessionIdleService()
+    if (idle.expired(ctx.session)) {
+      const sessionId = ctx.session.sessionId
+      if (ctx.session.supportsTagging()) await ctx.session.untag(String(user.id))
+      await new TotpRecoveryDisclosureService().onLogout(user.id, sessionId)
+      await ctx.auth.use('web').logout()
+      await new SessionManagementService().endCurrent(user.id, sessionId)
+      ctx.session.clear()
+      ctx.session.flash('error', 'Sesja wygasła z powodu bezczynności. Zaloguj się ponownie.')
+      return ctx.response.redirect(this.redirectTo)
+    }
+    if (
+      ctx.request.header('sec-fetch-mode') === 'navigate' ||
+      !['GET', 'HEAD'].includes(ctx.request.method())
+    ) {
+      idle.touch(ctx.session)
     }
     await new SessionManagementService().track(ctx.session, ctx.request, user.id)
     return next()

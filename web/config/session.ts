@@ -2,6 +2,21 @@ import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 import { defineConfig, stores } from '@adonisjs/session'
 
+const storeAge = env.get('SESSION_STORE_AGE_SECONDS')
+const idleTimeout = env.get('SESSION_IDLE_TIMEOUT_SECONDS')
+const warningTime = env.get('SESSION_IDLE_WARNING_SECONDS')
+const pingInterval = env.get('SESSION_ACTIVITY_PING_INTERVAL_SECONDS')
+const statusTimeout = env.get('SESSION_STATUS_REQUEST_TIMEOUT_MS')
+if (
+  idleTimeout <= 0 ||
+  warningTime <= 0 ||
+  pingInterval <= 0 ||
+  statusTimeout <= 0 ||
+  storeAge <= idleTimeout + warningTime
+) {
+  throw new Error('Nieprawidłowe ustawienia limitów czasu sesji')
+}
+
 /**
  * Session configuration.
  * Defines how user sessions are managed, stored, and secured.
@@ -27,7 +42,7 @@ const sessionConfig = defineConfig({
    * Define how long to keep the session data alive without
    * any activity.
    */
-  age: '2h',
+  age: storeAge,
 
   /**
    * Configuration for session cookie and the

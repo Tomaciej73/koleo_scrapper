@@ -9,6 +9,7 @@ import { AUTH_VERSION_SESSION_KEY } from '#services/auth_session_service'
 import { errors as authErrors } from '@adonisjs/auth'
 import SecurityEventService from '#services/security_event_service'
 import SessionManagementService from '#services/session_management_service'
+import SessionIdleService from '#services/session_idle_service'
 import LoginSecurityService from '#services/login_security_service'
 import TotpRecoveryDisclosureService from '#services/totp_recovery_disclosure_service'
 
@@ -170,6 +171,7 @@ export default class SessionController {
     session.regenerate()
     await auth.use('web').login(user)
     session.put(AUTH_VERSION_SESSION_KEY, user.authVersion)
+    new SessionIdleService().touch(session)
     const loginSecurity = new LoginSecurityService()
     const deviceId = trustedDeviceId ?? (await loginSecurity.rememberDevice(ctx, user.id))
     session.put('trustedDeviceId', deviceId)

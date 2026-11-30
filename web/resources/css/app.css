@@ -779,6 +779,14 @@ input {
 }
 
 @media (max-width: 480px) {
+  .header--bar .header__inner {
+    padding-inline: 12px;
+  }
+
+  .header--bar .header__right {
+    gap: 6px;
+  }
+
   .subnav__inner {
     column-gap: 16px;
     padding-inline: 16px;
@@ -1250,6 +1258,61 @@ input {
   color: var(--muted);
 }
 .confirm-delete-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.session-idle-dialog {
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+}
+
+.session-idle-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.session-idle-dialog__content {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 28px;
+  text-align: center;
+}
+
+.session-idle-dialog__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--ring);
+  color: var(--ink);
+}
+
+.session-idle-dialog h2 {
+  font-size: 19px;
+}
+
+.session-idle-dialog p {
+  color: var(--muted);
+}
+
+.session-idle-dialog__countdown strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.session-idle-dialog__actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;

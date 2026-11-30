@@ -111,6 +111,7 @@ router
   .group(() => {
     router.get('/session/events', [SessionLiveController, 'events']).as('session.events')
     router.get('/session/status', [SessionLiveController, 'status']).as('session.status')
+    router.post('/session/activity', [SessionLiveController, 'activity']).as('session.activity')
     router.get('/dashboard', [SearchController, 'index']).as('dashboard')
     router
       .get('/stations/search', [StationSearchController, 'index'])
