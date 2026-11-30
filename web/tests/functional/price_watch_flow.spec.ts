@@ -911,6 +911,11 @@ test.group('Price watch flow', (group) => {
         .then((row) => Number(row.$extras.total)),
       dailyLimit
     )
+
+    const cancelled = await AlertOutbox.query().where('userId', user.id).orderBy('id').firstOrFail()
+    cancelled.status = 'cancelled'
+    await cancelled.save()
+    assert.equal(await outbox.enqueuePriceAlert(watch, 20_000, 9_000), 'queued')
   })
 
   test('retries a failed outbox delivery with the same delivery identifier', async ({ assert }) => {

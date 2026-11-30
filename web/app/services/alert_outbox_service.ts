@@ -107,6 +107,7 @@ export default class AlertOutboxService {
       const dailyCount = await AlertOutbox.query({ client: trx })
         .where('userId', user.id)
         .where('createdAt', '>=', dayStart.toSQL()!)
+        .whereNot('status', 'cancelled')
         .count('* as total')
         .firstOrFail()
         .then((row) => Number(row.$extras.total))
@@ -233,14 +234,16 @@ export default class AlertOutboxService {
           alert.lastError = null
           await alert.save()
 
-          if (alert.priceWatchId !== null && alert.alertType === 'price') {
+          if (alert.priceWatchId !== null) {
             const watch = await PriceWatch.query({ client: trx })
               .where('id', alert.priceWatchId)
               .forUpdate()
               .first()
             if (watch) {
               watch.lastNotifiedAt = alert.sentAt
-              watch.lastNotifiedPriceCents = alert.priceCents
+              if (alert.alertType === 'price') {
+                watch.lastNotifiedPriceCents = alert.priceCents
+              }
               await watch.save()
             }
           }
@@ -257,7 +260,7 @@ export default class AlertOutboxService {
             previousPriceCents: alert.previousPriceCents,
             currentPriceCents: alert.priceCents,
           },
-          'Wysłano alert cenowy'
+          'Przekazano powiadomienie dostawcy'
         )
       } catch (error) {
         summary.errors += 1

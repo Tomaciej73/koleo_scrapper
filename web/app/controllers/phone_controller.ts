@@ -137,7 +137,7 @@ export default class PhoneController {
         .where('user_id', user.id)
         .where('channel', 'sms')
         .whereIn('status', ['pending', 'retry'])
-        .update({ status: 'failed', last_error: 'Numer telefonu został usunięty.' })
+        .update({ status: 'cancelled', last_error: 'Numer telefonu został usunięty.' })
     })
     logger.info({ event: 'phone_removed', userId: user.id }, 'Usunięto potwierdzony numer telefonu')
     await this.notifySecurityChange(user, 'phone_removed', request, logger)

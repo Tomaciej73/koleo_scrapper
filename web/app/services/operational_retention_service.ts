@@ -32,7 +32,7 @@ export default class OperationalRetentionService {
     ] = await Promise.all([
       db
         .from('alert_outbox')
-        .whereIn('status', ['sent', 'failed'])
+        .whereIn('status', ['sent', 'failed', 'cancelled'])
         .where('updated_at', '<', alertCutoff.toSQL()!)
         .delete(),
       db

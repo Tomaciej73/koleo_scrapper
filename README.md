@@ -118,15 +118,16 @@ miejsca siedzącego. Dokładna mapa zajętości foteli korzysta z osobnych endpo
 KOLEO wymagających uwierzytelnionego konta i tokenu, dlatego nie jest odpytywana
 przez aplikację bez skonfigurowanego konta integracyjnego.
 
-### Zasada alertów cenowych
+### Zasady alertów
 
-- alert jest wysyłany przy każdej zmianie ceny: zarówno przy spadku, jak i wzroście,
-- historia ceny zapisuje każdą nową wartość, ale nie powiela wartości niezmienionej,
-- cena docelowa jest dodatkowym warunkiem: dla progu 55 zł aplikacja wyśle alert
-  przy pierwszym potwierdzeniu ceny `<= 55,00 zł`, nawet jeśli cena nie zmieniła się
-  od chwili dodania obserwacji,
-- ustawienie progu na 0 wyłącza dodatkowy alert progowy, ale nie wyłącza alertów
-  o zmianach ceny.
+Dla każdej obserwacji można wybrać: każdą zmianę ceny (dotychczasowe ustawienie),
+tylko spadek, tylko osiągnięcie progu albo ponowną dostępność biletu. Domyślna
+zasada zachowuje dotychczasowe działanie: wzrosty i spadki uruchamiają alert,
+a próg jest dodatkowym warunkiem. Reguła progowa wymaga ceny większej od zera i
+powiadamia przy pierwszym osiągnięciu progu oraz po ponownym zejściu poniżej
+niego. Reguła dostępności działa po zmianie stanu biletu z niedostępnego na
+dostępny, nawet jeśli dostawca nie podał dokładnej ceny. Historia ceny zapisuje
+nowe wartości bez powielania ceny niezmienionej.
 
 Worker odpytuje publiczne wyszukiwanie KOLEO dla jednego pasażera bez ulgi;
 logowanie do KOLEO nie jest do tego wymagane. Łączna kwota na koleo.pl może być
@@ -405,6 +406,9 @@ ustawiają `ALERT_OUTBOX_*`. `ALERT_DAILY_MAX_MESSAGES_PER_USER` ogranicza liczb
 alertów użytkownika na dobę, a `PRICE_WATCH_MAX_PER_USER` liczbę obserwacji.
 Terminalne wpisy kolejki są usuwane po `ALERT_OUTBOX_RETENTION_DAYS`, a stare
 rekordy wysyłki resetu hasła po `PASSWORD_RESET_DELIVERY_RETENTION_DAYS`.
+Przy obserwacji widać ostatnie stany wysyłki e-mail i SMS, bez surowych błędów
+dostawcy. „Przekazano” oznacza przyjęcie przez SMTP lub bramkę SMS, nie
+potwierdzenie dostarczenia do skrzynki lub telefonu.
 
 Nowe konto pozostaje nieaktywne do czasu wpisania kodu z wiadomości e-mail.
 Długość kodu, ważność, limit prób i czas przed ponowną wysyłką określają

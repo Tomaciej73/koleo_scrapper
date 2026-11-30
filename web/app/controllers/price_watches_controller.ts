@@ -232,7 +232,7 @@ export default class PriceWatchesController {
     const payload = await request.validateUsing(priceWatchValidator)
     const notificationChannel = payload.notificationChannel ?? 'email'
     const notificationRule = payload.notificationRule ?? 'all_changes'
-    if (notificationRule === 'target_only' && !payload.targetPrice) {
+    if (notificationRule === 'target_only' && Math.round((payload.targetPrice ?? 0) * 100) <= 0) {
       session.flash('error', 'Dla reguły „Tylko osiągnięcie progu” podaj cenę większą od zera.')
       return response.redirect().back()
     }
@@ -434,7 +434,7 @@ export default class PriceWatchesController {
       .firstOrFail()
     const notificationChannel = payload.notificationChannel ?? watch.notificationChannel
     const notificationRule = payload.notificationRule ?? watch.notificationRule
-    if (notificationRule === 'target_only' && payload.targetPrice <= 0) {
+    if (notificationRule === 'target_only' && Math.round(payload.targetPrice * 100) <= 0) {
       session.flash('error', 'Dla reguły „Tylko osiągnięcie progu” podaj cenę większą od zera.')
       return response.redirect().back()
     }
@@ -478,14 +478,14 @@ export default class PriceWatchesController {
         .where('price_watch_id', watch.id)
         .where('channel', excludedChannel)
         .whereIn('status', ['pending', 'retry'])
-        .update({ status: 'failed', last_error: 'Kanał powiadomień został zmieniony.' })
+        .update({ status: 'cancelled', last_error: 'Kanał powiadomień został zmieniony.' })
     }
     if (ruleChanged) {
       await db
         .from('alert_outbox')
         .where('price_watch_id', watch.id)
         .whereIn('status', ['pending', 'retry'])
-        .update({ status: 'failed', last_error: 'Zasada alertu została zmieniona.' })
+        .update({ status: 'cancelled', last_error: 'Zasada alertu została zmieniona.' })
     }
 
     session.flash('success', 'Ustawienia obserwacji zostały zapisane.')

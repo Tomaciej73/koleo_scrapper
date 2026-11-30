@@ -215,7 +215,10 @@ export default class PriceAlertService {
           }
           logger.info(
             {
-              event: 'ticket_unavailable',
+              event:
+                connection.ticketAvailability === 'available'
+                  ? 'ticket_available_without_price'
+                  : 'ticket_unavailable',
               trigger,
               matchStrategy,
               previousConnectionUuid,
@@ -228,7 +231,9 @@ export default class PriceAlertService {
                 'Cena i możliwość zakupu biletu są obecnie niedostępne.',
               ...this.watchLogContext(watch),
             },
-            'Obserwacja oczekuje na udostępnienie sprzedaży biletu'
+            connection.ticketAvailability === 'available'
+              ? 'Bilet jest dostępny, ale cena nie została podana'
+              : 'Obserwacja oczekuje na udostępnienie sprzedaży biletu'
           )
           continue
         }
@@ -276,7 +281,7 @@ export default class PriceAlertService {
           priceDropped,
           targetReached,
           exchangeRateTargetReached:
-            needsPlnConversion && rateChanged && previousTargetMet === false,
+            !priceChanged && needsPlnConversion && rateChanged && previousTargetMet === false,
           becameAvailable:
             connection.ticketAvailability === 'available' &&
             watch.availabilityAlertEventId !== null,

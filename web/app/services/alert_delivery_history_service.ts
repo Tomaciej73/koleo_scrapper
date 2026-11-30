@@ -44,9 +44,11 @@ export default class AlertDeliveryHistoryService {
 
   private present(alert: AlertOutbox): AlertDeliveryHistoryItem {
     const cancelled =
-      alert.status === 'failed' &&
-      (alert.lastError === 'Kanał powiadomień został zmieniony.' ||
-        alert.lastError === 'Zasada alertu została zmieniona.')
+      alert.status === 'cancelled' ||
+      (alert.status === 'failed' &&
+        (alert.lastError === 'Kanał powiadomień został zmieniony.' ||
+          alert.lastError === 'Zasada alertu została zmieniona.' ||
+          alert.lastError === 'Numer telefonu został usunięty.'))
     const channelLabel = alert.channel === 'sms' ? 'SMS' : 'E-mail'
     const alertLabel = alert.alertType === 'availability' ? 'Dostępność biletu' : 'Zmiana ceny'
     if (cancelled) {
@@ -56,7 +58,7 @@ export default class AlertDeliveryHistoryService {
         alertLabel,
         statusLabel: 'Anulowano',
         statusKind: 'muted',
-        detail: 'Powiadomienie anulowano po zmianie ustawień obserwacji.',
+        detail: 'Powiadomienie anulowano po zmianie ustawień konta lub obserwacji.',
         occurredAt: alert.updatedAt ?? alert.createdAt,
         nextAttemptAt: null,
         attemptCount: alert.attemptCount,
@@ -69,7 +71,7 @@ export default class AlertDeliveryHistoryService {
         alertLabel,
         statusLabel: 'Przekazano',
         statusKind: 'ok',
-        detail: `Wiadomość przyjął ${alert.channel === 'sms' ? 'operator bramki SMS' : 'serwer pocztowy'}. Nie oznacza to potwierdzenia odbioru.`,
+        detail: `Wiadomość przyjęła ${alert.channel === 'sms' ? 'bramka SMS' : 'bramka pocztowa'}. Nie oznacza to potwierdzenia odbioru.`,
         occurredAt: alert.sentAt ?? alert.updatedAt ?? alert.createdAt,
         nextAttemptAt: null,
         attemptCount: alert.attemptCount,
