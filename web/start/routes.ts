@@ -53,6 +53,7 @@ router.get('/metrics', [MetricsController, 'index'])
 router.post(env.get('CSP_REPORT_URI'), [CspReportsController, 'store']).use(cspReportIpThrottle)
 
 router.on('/').render('pages/home').as('home')
+router.get('/status', [HealthController, 'statusPage']).as('service_status')
 
 router.get('/login/confirm', [LoginChallengeController, 'create']).as('login_challenge.create')
 router

@@ -482,16 +482,16 @@
                           />
                         @end
 
-                        <label>
-                          <span>Kiedy wysłać alert</span>
-                          <select name="notificationRule" required>
+                        <div class="watch-form__field">
+                          <span aria-hidden="true">Kiedy wysłać alert</span>
+                          <select name="notificationRule" aria-label="Kiedy wysłać alert" required>
                             <option value="all_changes">Każda zmiana ceny + opcjonalny próg</option>
                             <option value="drops_only">Tylko spadek ceny</option>
                             <option value="target_only">Tylko osiągnięcie progu</option>
                             <option value="availability">Bilet znów dostępny</option>
                           </select>
                           <small>Próg działa przy „Każda zmiana” lub „Tylko osiągnięcie progu”. Ostatnia reguła reaguje na zmianę z niedostępnego biletu na dostępny.</small>
-                        </label>
+                        </div>
                         <label>
                           <span>Maksymalna cena do alertu w PLN (opcjonalnie)</span>
                           <input
@@ -524,9 +524,9 @@
                         <p class="field__hint">
                           Wybierz e-mail, SMS albo oba kanały. Alert trafi tylko na potwierdzone dane kontaktowe konta.
                         </p>
-                        <label>
-                          <span>Kanał powiadomień</span>
-                          <select name="notificationChannel">
+                        <div class="watch-form__field">
+                          <span aria-hidden="true">Kanał powiadomień</span>
+                          <select name="notificationChannel" aria-label="Kanał powiadomień">
                             <option value="email">E-mail</option>
                             @if(smsEnabled && phoneVerified)
                               <option value="sms">SMS</option>
@@ -538,7 +538,7 @@
                           @elseif(!smsEnabled)
                             <small>SMS wymaga skonfigurowania bramki przez administratora.</small>
                           @end
-                        </label>
+                        </div>
                         <button
                           type="submit"
                           class="btn btn--primary btn--block"

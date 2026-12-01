@@ -510,6 +510,61 @@ Alpine.data('resendCountdown', function () {
 
 Alpine.start()
 
+const watchDetails = [...document.querySelectorAll('.watch-details')]
+if (watchDetails.length) {
+  const positionWatchPopover = (details) => {
+    if (!details.open) return
+
+    const trigger = details.querySelector('summary')
+    const popover = details.querySelector('.watch-popover')
+    if (!trigger || !popover) return
+
+    const bounds = trigger.getBoundingClientRect()
+    const viewportTop = window.visualViewport?.offsetTop ?? 0
+    const viewportBottom = viewportTop + (window.visualViewport?.height ?? window.innerHeight)
+    const styles = getComputedStyle(details)
+    const gap = Number.parseFloat(styles.getPropertyValue('--watch-popover-gap')) || 0
+    const margin =
+      Number.parseFloat(styles.getPropertyValue('--watch-popover-viewport-margin')) || 0
+    const spaceAbove = Math.max(0, bounds.top - viewportTop - gap - margin)
+    const spaceBelow = Math.max(0, viewportBottom - bounds.bottom - gap - margin)
+    const above = spaceBelow < popover.scrollHeight && spaceAbove > spaceBelow
+
+    details.dataset.placement = above ? 'above' : 'below'
+    popover.style.maxHeight = `${Math.floor(above ? spaceAbove : spaceBelow)}px`
+  }
+
+  const positionOpenPopovers = () => {
+    watchDetails.forEach(positionWatchPopover)
+  }
+
+  watchDetails.forEach((details) => {
+    details.addEventListener('toggle', () => {
+      if (!details.open) return
+      watchDetails.forEach((other) => {
+        if (other !== details) other.open = false
+      })
+      positionWatchPopover(details)
+    })
+  })
+
+  document.addEventListener('pointerdown', (event) => {
+    watchDetails.forEach((details) => {
+      if (details.open && !details.contains(event.target)) details.open = false
+    })
+  })
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return
+    const openDetails = watchDetails.find((details) => details.open)
+    if (!openDetails) return
+    openDetails.open = false
+    openDetails.querySelector('summary')?.focus()
+  })
+  window.addEventListener('scroll', positionOpenPopovers, { passive: true })
+  window.addEventListener('resize', positionOpenPopovers)
+  window.visualViewport?.addEventListener('resize', positionOpenPopovers)
+}
+
 if (document.documentElement.hasAttribute('data-private-page')) {
   const root = document.documentElement
   const statusUrl = root.dataset.sessionStatusUrl

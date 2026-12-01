@@ -81,6 +81,10 @@ test.group('Account actions', (group) => {
     assert.include(page.url(), '/account/data')
     await page.locator('#delete-account > summary').click()
     assert.isTrue(await deletePassword.isVisible())
+    assert.include(
+      (await page.locator('#delete-account > summary').getAttribute('class')) ?? '',
+      'btn--danger-outline'
+    )
     assert.equal(await emailInput.count(), 0)
   })
 
@@ -200,6 +204,7 @@ test.group('Account actions', (group) => {
     await browserContext.setSession({ authVersion: user.authVersion })
     const page = await visit('/favorites')
     const deleteButton = page.getByRole('button', { name: 'Usuń obserwację', exact: true })
+    assert.include((await deleteButton.getAttribute('class')) ?? '', 'icon-button--danger')
     await deleteButton.click()
     const dialog = page.getByRole('dialog', { name: 'Potwierdzenie usunięcia' })
     assert.isTrue(await dialog.isVisible())

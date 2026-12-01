@@ -67,6 +67,12 @@
     </nav>
 
     <div class="app-main">{{{ await $slots.main() }}}</div>
+    <footer class="app-footer">
+      @link({ route: 'service_status' })
+        @svg('lucide:activity', { width: 15, height: 15 })
+        Stan usług
+      @end
+    </footer>
     @form({ route: 'session.activity', method: 'POST', id: 'session-activity-form', hidden: true })
     @end
     <dialog id="session-idle-dialog" class="session-idle-dialog" aria-labelledby="session-idle-title" aria-describedby="session-idle-description">

@@ -1,0 +1,57 @@
+@layouts.marketing({ title: 'Stan usług' })
+  <main class="landing service-status">
+    <section class="service-status__header">
+      <div>
+        <span class="eyebrow">Koleo Watch</span>
+        <h1>Stan usług</h1>
+        <p>Aktualny stan aplikacji i automatycznego przetwarzania alertów.</p>
+      </div>
+      @link({ route: 'service_status', class: 'btn btn--secondary' })
+        @svg('lucide:refresh-cw', { width: 16, height: 16 })
+        Odśwież stan
+      @end
+    </section>
+
+    <section class="service-status__section" aria-labelledby="service-status-availability">
+      <h2 id="service-status-availability">Dostępność</h2>
+      <div class="status-grid service-status__grid">
+        <div class="status-card">
+          <span>Aplikacja i baza danych</span>
+          <strong class="service-status__value {{ databaseAvailable ? 'service-status__value--ok' : 'service-status__value--error' }}">
+            {{ databaseAvailable ? 'Dostępne' : 'Wymagają uwagi' }}
+          </strong>
+        </div>
+        <div class="status-card">
+          <span>Worker i kolejka wiadomości</span>
+          <strong class="service-status__value {{ workerStatus === 'ok' ? 'service-status__value--ok' : workerStatus === 'error' ? 'service-status__value--error' : '' }}">
+            {{ workerStatus === 'ok' ? 'Działają' : workerStatus === 'error' ? 'Wymagają uwagi' : workerStatus === 'disabled' ? 'Wyłączone' : 'Nie można potwierdzić' }}
+          </strong>
+        </div>
+      </div>
+      <p class="service-status__hint">Stan jest sprawdzany przy otwarciu strony. To nie jest pomiar dostępności źródeł cen ani dostarczenia konkretnej wiadomości.</p>
+    </section>
+
+    <section class="service-status__section" aria-labelledby="service-status-settings">
+      <h2 id="service-status-settings">Włączone funkcje</h2>
+      <div class="status-grid service-status__grid">
+        <div class="status-card">
+          <span>Źródła cen</span>
+          <strong>{{ providerMode === 'demo' ? 'Tryb demo offline' : cdEnabled ? 'KOLEO i ČD' : 'KOLEO' }}</strong>
+        </div>
+        <div class="status-card">
+          <span>Automatyczne sprawdzanie</span>
+          <strong>{{ alertsEnabled ? 'Włączone' : 'Wyłączone' }}</strong>
+        </div>
+        <div class="status-card">
+          <span>Powiadomienia e-mail</span>
+          <strong>{{ mailEnabled ? 'Włączone' : 'Wyłączone' }}</strong>
+        </div>
+        <div class="status-card">
+          <span>Powiadomienia SMS</span>
+          <strong>{{ !smsFeatureEnabled ? 'Wyłączone' : smsEnabled ? 'Skonfigurowane' : 'Nieskonfigurowane' }}</strong>
+        </div>
+      </div>
+      <p class="service-status__hint">Ta sekcja pokazuje konfigurację. Włączenie kanału nie jest potwierdzeniem, że dostawca przyjął lub doręczył wiadomość.</p>
+    </section>
+  </main>
+@end

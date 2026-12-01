@@ -1,8 +1,45 @@
 import WorkerHealthService from '#services/worker_health_service'
+import SmsGatewayService from '#services/sms_gateway_service'
+import env from '#start/env'
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
 
 export default class HealthController {
+  async statusPage({ response, view }: HttpContext) {
+    let databaseAvailable = false
+    let workerStatus: 'ok' | 'error' | 'disabled' | 'unknown' = 'unknown'
+    try {
+      await db.rawQuery('SELECT 1')
+      databaseAvailable = true
+    } catch {
+      databaseAvailable = false
+    }
+
+    const workerEnabled = (env.get('ALERTS_ENABLED') ?? false) || (env.get('MAIL_ENABLED') ?? false)
+    if (!workerEnabled) {
+      workerStatus = 'disabled'
+    } else if (databaseAvailable) {
+      try {
+        const { ready } = await new WorkerHealthService().inspect()
+        workerStatus = ready ? 'ok' : 'error'
+      } catch {
+        workerStatus = 'unknown'
+      }
+    }
+
+    response.header('Cache-Control', 'no-store')
+    return view.render('pages/service_status', {
+      databaseAvailable,
+      workerStatus,
+      providerMode: env.get('PRICE_PROVIDER') ?? 'demo',
+      cdEnabled: env.get('CD_ENABLED') ?? false,
+      alertsEnabled: env.get('ALERTS_ENABLED') ?? false,
+      mailEnabled: env.get('MAIL_ENABLED') ?? false,
+      smsFeatureEnabled: SmsGatewayService.enabled(),
+      smsEnabled: SmsGatewayService.configured(),
+    })
+  }
+
   async live({ response }: HttpContext) {
     return response.ok({ status: 'ok' })
   }

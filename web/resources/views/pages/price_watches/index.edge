@@ -27,24 +27,6 @@
       </div>
     </section>
 
-    <div class="status-grid">
-      <div class="status-card">
-        <span>Źródło cen</span>
-        <strong>{{ providerMode === 'demo' ? 'Tryb demo offline' : cdEnabled ? 'KOLEO i ČD' : 'Źródło KOLEO' }}</strong>
-      </div>
-      <div class="status-card">
-        <span>Automatyczne sprawdzanie</span>
-        <strong>{{ alertsEnabled ? 'Aktywne' : 'Wyłączone' }}</strong>
-      </div>
-      <div class="status-card">
-        <span>Wysyłka e-mail</span>
-        <strong>{{ mailEnabled ? 'Aktywna' : 'Czeka na SMTP' }}</strong>
-      </div>
-      <div class="status-card">
-        <span>Wysyłka SMS</span>
-        <strong>{{ smsEnabled ? 'Aktywna' : 'Nieskonfigurowana' }}</strong>
-      </div>
-    </div>
     @if(providerMode === 'koleo')
       <p class="availability-disclaimer">
         @svg('lucide:info', { width: 14, height: 14 })
@@ -527,7 +509,7 @@
               })
                 <button
                   type="submit"
-                  class="icon-button"
+                  class="icon-button icon-button--danger"
                   aria-label="Usuń obserwację"
                   title="Usuń obserwację"
                   x-bind:disabled="submitting"

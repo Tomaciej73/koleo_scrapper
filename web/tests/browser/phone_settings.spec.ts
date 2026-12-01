@@ -34,6 +34,14 @@ test.group('Phone settings', (group) => {
 
     await page.locator('#remove-phone > summary').click()
     assert.isTrue(await removePassword.isVisible())
+    assert.include(
+      (await page.locator('#remove-phone > summary').getAttribute('class')) ?? '',
+      'btn--danger-outline'
+    )
+    assert.include(
+      (await page.locator('#remove-phone button[type="submit"]').getAttribute('class')) ?? '',
+      'btn--danger'
+    )
   })
 
   test('shows the phone entry immediately when no number is verified', async ({

@@ -163,7 +163,7 @@
       @end
       @if(user.phoneNumber && user.phoneVerifiedAt)
         <details class="account-action" id="remove-phone">
-          <summary class="btn btn--secondary">
+          <summary class="btn btn--danger-outline">
             @svg('lucide:trash-2', { width: 16, height: 16 })
             Usuń numer telefonu
           </summary>
@@ -186,7 +186,8 @@
               @!field.error()
             @end
 
-            <button type="submit" class="btn btn--secondary" x-bind:disabled="submitting">
+            <button type="submit" class="btn btn--danger" x-bind:disabled="submitting">
+              @svg('lucide:trash-2', { width: 16, height: 16 })
               Potwierdź usunięcie numeru
             </button>
           @end
@@ -249,7 +250,7 @@
           <strong>TOTP jest aktywne</strong>
         </div>
         <details class="account-action">
-          <summary class="btn btn--secondary">Wyłącz uwierzytelnianie dwuskładnikowe</summary>
+          <summary class="btn btn--danger-outline">Wyłącz uwierzytelnianie dwuskładnikowe</summary>
           @form({ route: 'account.totp.disable', method: 'POST', class: 'account-form' })
             @field.root({ name: 'currentPassword' })
               @!field.label({ text: 'Aktualne hasło' })
@@ -429,7 +430,7 @@
           })
         }}
       >
-        <summary class="btn btn--secondary">
+        <summary class="btn btn--danger-outline">
           @svg('lucide:trash-2', { width: 16, height: 16 })
           Usuń konto
         </summary>

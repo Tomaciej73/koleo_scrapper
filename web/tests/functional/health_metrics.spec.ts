@@ -41,6 +41,33 @@ test.group('Health and metrics endpoints', (group) => {
     })
   })
 
+  test('shows a public service status page without calling configured channels', async ({
+    client,
+    assert,
+  }) => {
+    const home = await client.get('/')
+    home.assertStatus(200)
+    home.assertTextIncludes('Stan usług')
+
+    const initial = await client.get('/status')
+    initial.assertStatus(200)
+    initial.assertHeader('cache-control', 'no-store')
+    initial.assertTextIncludes('Aplikacja i baza danych')
+    initial.assertTextIncludes('Worker i kolejka wiadomości')
+    initial.assertTextIncludes('Wymagają uwagi')
+    initial.assertTextIncludes('Włączone funkcje')
+    assert.notInclude(initial.text(), 'worker_last_heartbeat_epoch_seconds')
+
+    await db.table('system_metrics').insert({
+      key: 'worker_last_heartbeat_epoch_seconds',
+      value: Date.now() / 1_000,
+      updated_at: DateTime.utc().toSQL()!,
+    })
+    const healthy = await client.get('/status')
+    healthy.assertStatus(200)
+    healthy.assertTextIncludes('Działają')
+  })
+
   test('uses SQLite write-ahead logging', async ({ assert }) => {
     const result = await db.rawQuery('PRAGMA journal_mode')
     assert.equal(String(result[0]?.journal_mode).toLowerCase(), 'wal')
