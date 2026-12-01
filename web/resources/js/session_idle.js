@@ -5,7 +5,6 @@ export function initSessionIdle({ root, refreshStatus, leavePrivatePage }) {
   const countdown = dialog?.querySelector('[data-idle-countdown]')
   const continueButton = dialog?.querySelector('[data-idle-continue]')
   const logoutButton = dialog?.querySelector('[data-idle-logout]')
-  const soundButton = document.querySelector('[data-session-sound]')
   if (!(dialog instanceof HTMLDialogElement) || !(form instanceof HTMLFormElement)) {
     return { sync() {} }
   }
@@ -37,35 +36,36 @@ export function initSessionIdle({ root, refreshStatus, leavePrivatePage }) {
     else leavePrivatePage()
   }
 
-  const playWarningSound = () => {
-    if (!soundContext || soundContext.state !== 'running') return
-    try {
-      const oscillator = soundContext.createOscillator()
-      const gain = soundContext.createGain()
-      oscillator.type = 'sine'
-      oscillator.frequency.value = 660
-      gain.gain.setValueAtTime(0.035, soundContext.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.001, soundContext.currentTime + 0.2)
-      oscillator.connect(gain).connect(soundContext.destination)
-      oscillator.start()
-      oscillator.stop(soundContext.currentTime + 0.2)
-    } catch {
-      // Browser audio permissions must not interfere with the session timer.
-    }
-  }
-
   const unlockSound = async () => {
     const AudioContext = window.AudioContext || window.webkitAudioContext
-    if (!AudioContext) return
+    if (!AudioContext) return false
     try {
       soundContext ??= new AudioContext()
       if (soundContext.state !== 'running') await soundContext.resume()
-      if (soundContext.state === 'running' && soundButton) {
-        soundButton.setAttribute('aria-label', 'Odtwórz dźwięk testowy ostrzeżenia')
-        soundButton.setAttribute('title', 'Odtwórz dźwięk testowy ostrzeżenia')
-      }
+      return soundContext.state === 'running'
     } catch {
       // Some browsers prevent audio until the user permits it.
+      return false
+    }
+  }
+
+  const playWarningSound = async () => {
+    if (!(await unlockSound()) || !dialog.open || exiting || Date.now() >= expiresAt) return
+    try {
+      for (const [index, frequency] of [880, 660].entries()) {
+        const startAt = soundContext.currentTime + index * 0.32
+        const oscillator = soundContext.createOscillator()
+        const gain = soundContext.createGain()
+        oscillator.type = 'sine'
+        oscillator.frequency.value = frequency
+        gain.gain.setValueAtTime(0.1, startAt)
+        gain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.24)
+        oscillator.connect(gain).connect(soundContext.destination)
+        oscillator.start(startAt)
+        oscillator.stop(startAt + 0.24)
+      }
+    } catch {
+      // Audio errors must not interfere with the session timer.
     }
   }
 
@@ -162,7 +162,7 @@ export function initSessionIdle({ root, refreshStatus, leavePrivatePage }) {
       if (!dialog.open) {
         dialog.showModal()
         continueButton?.focus()
-        playWarningSound()
+        void playWarningSound()
       }
       if (countdown) countdown.textContent = String(Math.max(1, Math.ceil((expiresAt - now) / 1000)))
     }
@@ -188,10 +188,6 @@ export function initSessionIdle({ root, refreshStatus, leavePrivatePage }) {
     }
   })
   logoutButton?.addEventListener('click', logout)
-  soundButton?.addEventListener('click', async () => {
-    await unlockSound()
-    playWarningSound()
-  })
   dialog.addEventListener('cancel', (event) => event.preventDefault())
   channel?.addEventListener('message', (event) => {
     if (event.data?.type === 'logout') return leavePrivatePage()

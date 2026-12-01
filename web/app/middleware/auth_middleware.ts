@@ -51,9 +51,18 @@ export default class AuthMiddleware {
       if (ctx.session.supportsTagging()) await ctx.session.untag(String(user.id))
       await new TotpRecoveryDisclosureService().onLogout(user.id, sessionId)
       await ctx.auth.use('web').logout()
-      await new SessionManagementService().endCurrent(user.id, sessionId)
+      await new SessionManagementService().endCurrent(user.id, sessionId, 'idle_timeout')
       ctx.session.clear()
       ctx.session.flash('error', 'Sesja wygasła z powodu bezczynności. Zaloguj się ponownie.')
+      ctx.logger.info(
+        {
+          event: 'auth_session_idle_timeout',
+          userId: user.id,
+          reason: 'idle_timeout',
+          ...SecurityEventService.requestContext(ctx.request),
+        },
+        `Użytkownik #${user.id} został wylogowany z powodu bezczynności`
+      )
       return ctx.response.redirect(this.redirectTo)
     }
     if (

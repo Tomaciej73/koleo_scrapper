@@ -37,9 +37,6 @@
       <div class="header__inner">
         @!logo({ size: 28 })
         <div class="header__right">
-          <button type="button" class="iconbtn" data-session-sound aria-label="Włącz dźwięk ostrzeżeń o sesji" title="Włącz dźwięk ostrzeżeń o sesji">
-            @svg('lucide:volume-2', { width: 18, height: 18 })
-          </button>
           @!themeToggle()
           @form({ route: 'session.destroy', method: 'POST', 'data-logout-form': true })
             <button type="submit" class="btn btn--secondary btn--sm">

@@ -33,7 +33,7 @@ export interface PreviousUserSession {
   endReason: string | null
 }
 
-type SessionEndReason = 'logout' | 'email_alert' | 'revoked' | 'revoked_all'
+type SessionEndReason = 'logout' | 'idle_timeout' | 'email_alert' | 'revoked' | 'revoked_all'
 
 const revocationListeners = new Map<string, Set<() => void>>()
 const sessionChangeListeners = new Map<number, Set<() => void>>()
@@ -132,8 +132,12 @@ export default class SessionManagementService {
     return Boolean(await collection.get(sessionId))
   }
 
-  async endCurrent(userId: number, sessionId: string) {
-    await this.markEnded(userId, sessionId, 'logout')
+  async endCurrent(
+    userId: number,
+    sessionId: string,
+    reason: 'logout' | 'idle_timeout' = 'logout'
+  ) {
+    await this.markEnded(userId, sessionId, reason)
     this.notifyRevocation(sessionId)
     this.notifySessionChange(userId)
   }

@@ -434,6 +434,8 @@ export default class AccountController {
     switch (reason) {
       case 'logout':
         return 'Wylogowano'
+      case 'idle_timeout':
+        return 'Wylogowano z powodu bezczynności'
       case 'email_alert':
         return 'Unieważniono z alertu e-mail'
       case 'revoked':
