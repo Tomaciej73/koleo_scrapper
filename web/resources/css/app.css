@@ -2351,6 +2351,10 @@ input {
   font-size: 10.5px;
 }
 
+.connection-card__summary {
+  display: none;
+}
+
 .connection-card__meta {
   display: flex;
   flex-wrap: wrap;
@@ -3085,6 +3089,25 @@ input {
   }
 
   .connection-track {
+    display: none;
+  }
+
+  .connection-card__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .connection-card__summary span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .connection-card__meta .connection-card__transfers {
     display: none;
   }
 

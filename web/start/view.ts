@@ -14,3 +14,11 @@ edge.global('formatDuration', (durationMinutes: number) => {
   const minutes = durationMinutes % 60
   return `${hours} godz. ${minutes} min`
 })
+
+const polishPluralRules = new Intl.PluralRules('pl')
+edge.global('formatChanges', (changes: number) => {
+  if (changes === 0) return 'bez przesiadek'
+  const form = polishPluralRules.select(changes)
+  const noun = form === 'one' ? 'przesiadka' : form === 'few' ? 'przesiadki' : 'przesiadek'
+  return `${changes} ${noun}`
+})

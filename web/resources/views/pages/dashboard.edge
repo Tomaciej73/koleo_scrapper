@@ -370,18 +370,25 @@
                   </div>
                 </div>
 
+                <div class="connection-card__summary">
+                  <span>
+                    @svg('lucide:clock-3', { width: 15, height: 15 })
+                    Czas podróży: {{ formatDuration(connection.durationMinutes) }}
+                  </span>
+                  <span>
+                    @svg('lucide:shuffle', { width: 15, height: 15 })
+                    {{ formatChanges(connection.changes) }}
+                  </span>
+                </div>
+
                 <div class="connection-card__meta">
                   <span>
                     @svg('lucide:train', { width: 15, height: 15 })
                     {{ connection.trains }}
                   </span>
-                  <span>
+                  <span class="connection-card__transfers">
                     @svg('lucide:shuffle', { width: 15, height: 15 })
-                    {{
-                      connection.changes === 0
-                        ? 'bez przesiadek'
-                        : `${connection.changes} przesiadki`
-                    }}
+                    {{ formatChanges(connection.changes) }}
                   </span>
                   <span
                     class="status-pill {{ connection.ticketAvailability === 'available' ? 'status-pill--ok' : 'status-pill--muted' }}"
