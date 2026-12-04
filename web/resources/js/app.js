@@ -374,7 +374,7 @@ Alpine.data('submittingForm', function () {
   }
 })
 
-Alpine.data('passwordResetForm', function () {
+Alpine.data('tokenConfirmationForm', function () {
   return {
     token: '',
     tokenError: '',
@@ -385,7 +385,7 @@ Alpine.data('passwordResetForm', function () {
       if (/^[a-f0-9]{64}$/i.test(token)) {
         this.token = token
       } else {
-        this.tokenError = 'Link resetujący jest nieprawidłowy lub niekompletny.'
+        this.tokenError = this.$root.dataset.invalidTokenMessage
       }
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
     },
@@ -395,7 +395,7 @@ Alpine.data('passwordResetForm', function () {
     },
 
     handleSubmit(event) {
-      if (!this.token) {
+      if (this.submitDisabled) {
         event.preventDefault()
         return
       }

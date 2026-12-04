@@ -1,16 +1,9 @@
 import MetricsService from '#services/metrics_service'
 import env from '#start/env'
 import type { HttpContext } from '@adonisjs/core/http'
-import { timingSafeEqual } from 'node:crypto'
 
 export default class MetricsController {
-  async index({ request, response }: HttpContext) {
-    const expected = env.get('METRICS_TOKEN')?.release()
-    const provided = request.header('authorization')?.replace(/^Bearer\s+/i, '')
-    if (!expected || !provided || !this.matches(expected, provided)) {
-      return response.notFound()
-    }
-
+  async index({ response }: HttpContext) {
     const service = new MetricsService()
     const metrics = await service.all()
     const oldestJobAge = await service.oldestActiveJobAgeSeconds()
@@ -65,14 +58,5 @@ export default class MetricsController {
 
     response.header('content-type', 'text/plain; version=0.0.4; charset=utf-8')
     return response.send(body)
-  }
-
-  private matches(expected: string, provided: string) {
-    const expectedBuffer = Buffer.from(expected)
-    const providedBuffer = Buffer.from(provided)
-    return (
-      expectedBuffer.length === providedBuffer.length &&
-      timingSafeEqual(expectedBuffer, providedBuffer)
-    )
   }
 }

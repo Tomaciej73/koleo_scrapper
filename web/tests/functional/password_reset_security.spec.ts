@@ -123,28 +123,12 @@ test.group('Password reset and browser security', (group) => {
     client,
     assert,
   }) => {
-    const password = 'Qa-Test-2026!'
-    const signup = await client.post('/signup').redirects(0).withCsrfToken().form({
-      fullName: 'Normalizacja adresu',
+    const user = await User.create({
       email: '  USER.Name@Example.TEST ',
-      password,
-      passwordConfirmation: password,
+      password: 'Qa-Test-2026!',
+      emailVerifiedAt: DateTime.utc(),
     })
-    signup.assertStatus(302)
-
-    const user = await User.findByOrFail('email', 'user.name@example.test')
     assert.equal(user.email, 'user.name@example.test')
-
-    const duplicate = await client.post('/signup').redirects(0).withCsrfToken().form({
-      fullName: 'Duplikat adresu',
-      email: 'USER.NAME@EXAMPLE.TEST',
-      password,
-      passwordConfirmation: password,
-    })
-    duplicate.assertStatus(302)
-    duplicate.assertFlashMessage('inputErrorsBag', {
-      email: ['Ta wartość pola „adres e-mail” jest już używana.'],
-    })
 
     const invalidLogin = await client.post('/login').redirects(0).withCsrfToken().form({
       email: user.email,
@@ -180,30 +164,5 @@ test.group('Password reset and browser security', (group) => {
         },
       })
     report.assertStatus(204)
-  })
-
-  test('accepts long passwords and rejects values over the configured maximum', async ({
-    client,
-    assert,
-  }) => {
-    const acceptedPassword = `${'A'.repeat(62)}1!`
-    const accepted = await client.post('/signup').redirects(0).withCsrfToken().form({
-      fullName: 'Długie hasło',
-      email: 'long-password@example.test',
-      password: acceptedPassword,
-      passwordConfirmation: acceptedPassword,
-    })
-    accepted.assertStatus(302)
-    accepted.assertHeader('location', '/verify-email')
-
-    const rejectedPassword = 'B'.repeat(129)
-    const rejected = await client.post('/signup').redirects(0).withCsrfToken().form({
-      fullName: 'Za długie hasło',
-      email: 'too-long-password@example.test',
-      password: rejectedPassword,
-      passwordConfirmation: rejectedPassword,
-    })
-    rejected.assertStatus(302)
-    assert.isNull(await User.findBy('email', 'too-long-password@example.test'))
   })
 })

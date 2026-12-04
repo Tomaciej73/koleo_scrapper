@@ -1,0 +1,75 @@
+@layouts.auth({ title: 'Potwierdzenie rejestracji' })
+  <div class="verification-icon" aria-hidden="true">
+    @svg('lucide:mail-check', { width: 28, height: 28 })
+  </div>
+  <h1 class="auth__title">Potwierdź adres e-mail</h1>
+  <p class="auth__sub">Wpisz kod z wiadomości e-mail i ustaw hasło, aby dokończyć rejestrację.</p>
+  @form({
+    route: 'new_account.complete',
+    method: 'POST',
+    class: 'auth__form',
+    'x-data': 'verificationCode',
+    'x-on:submit': 'handleSubmit($event)',
+    'data-code-length': codeIndexes.length,
+  })
+    @include('partials/verification_code')
+    @field.root({ name: 'fullName' })
+      @!field.label({ text: 'Imię i nazwisko' })
+      @!input.control({ autocomplete: 'name', maxlength: fullNameMaxLength })
+      @!field.error()
+    @end
+    @field.root({ name: 'password' })
+      @!field.label({ text: 'Hasło' })
+      @!input.control({
+        type: 'password',
+        autocomplete: 'new-password',
+        required: true,
+        maxlength: passwordMaxLength,
+      })
+      <span class="field__hint">Od {{ passwordMinLength }} do {{ passwordMaxLength }} znaków.</span>
+      @!field.error()
+    @end
+    @field.root({ name: 'passwordConfirmation' })
+      @!field.label({ text: 'Powtórz hasło' })
+      @!input.control({
+        type: 'password',
+        autocomplete: 'new-password',
+        required: true,
+        maxlength: passwordMaxLength,
+      })
+      @!field.error()
+    @end
+    @!button({
+      text: 'Załóż konto',
+      type: 'submit',
+      block: true,
+      class: 'auth__submit',
+      'x-bind:disabled': 'submitting',
+      'x-text': "submitting ? 'Sprawdzam…' : 'Załóż konto'",
+    })
+  @end
+  <div class="verification-resend">
+    <span>Kod nie dotarł?</span>
+    @form({
+      route: 'new_account.resend',
+      method: 'POST',
+      'x-data': 'resendCountdown',
+      'data-seconds': resendAfterSeconds,
+      'x-on:submit': 'submitting = true',
+    })
+      <button
+        type="submit"
+        class="link-button"
+        x-bind:disabled="seconds > 0 || submitting"
+        x-text="buttonLabel"
+      >
+        Wyślij nowy kod
+      </button>
+    @end
+  </div>
+  <p class="auth__foot">
+    @link({ route: 'new_account.create', class: 'il' })
+      Zmień adres e-mail
+    @end
+  </p>
+@end

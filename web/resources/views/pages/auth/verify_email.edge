@@ -14,31 +14,9 @@
     class: 'auth__form',
     'x-data': 'verificationCode',
     'x-on:submit': 'handleSubmit($event)',
-    'x-on:paste': 'handlePaste($event)',
     'data-code-length': codeIndexes.length,
   })
-    @field.root({ name: 'code' })
-      @!field.label({ text: 'Kod aktywacyjny' })
-      <div class="verification-code" role="group" aria-label="Kod aktywacyjny">
-        @each(index in codeIndexes)
-          <input
-            type="text"
-            inputmode="numeric"
-            autocomplete="{{ index === 0 ? 'one-time-code' : 'off' }}"
-            maxlength="1"
-            pattern="[0-9]"
-            class="verification-code__digit"
-            data-code-index="{{ index }}"
-            x-model="digits[{{ index }}]"
-            x-on:input="handleInput({{ index }}, $event)"
-            x-on:keydown="handleKeydown({{ index }}, $event)"
-            aria-label="Cyfra {{ index + 1 }} z {{ codeIndexes.length }}"
-          />
-        @end
-      </div>
-      <input x-ref="code" type="hidden" name="code" />
-      @!field.error()
-    @end
+    @include('partials/verification_code')
     @!button({
       text: isEmailChange ? 'Potwierdź nowy adres' : 'Aktywuj konto',
       type: 'submit',

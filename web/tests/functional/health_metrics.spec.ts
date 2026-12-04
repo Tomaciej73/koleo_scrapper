@@ -6,7 +6,11 @@ import AlertOutbox from '#models/alert_outbox'
 import PasswordResetDelivery from '#models/password_reset_delivery'
 import PasswordResetToken from '#models/password_reset_token'
 import User from '#models/user'
+import env from '#start/env'
 import { randomUUID } from 'node:crypto'
+
+const monitoringToken = env.get('METRICS_TOKEN')!.release()
+const monitoringAuthorization = `Bearer ${monitoringToken}`
 
 test.group('Health and metrics endpoints', (group) => {
   group.setup(() => testUtils.db().migrate())
@@ -21,7 +25,9 @@ test.group('Health and metrics endpoints', (group) => {
     ready.assertStatus(200)
     ready.assertBodyContains({ status: 'ok', checks: { database: { status: 'ok' } } })
 
-    const workerWithoutHeartbeat = await client.get('/health/worker')
+    const workerWithoutHeartbeat = await client
+      .get('/health/worker')
+      .header('authorization', monitoringAuthorization)
     workerWithoutHeartbeat.assertStatus(503)
     workerWithoutHeartbeat.assertBodyContains({
       status: 'error',
@@ -33,7 +39,9 @@ test.group('Health and metrics endpoints', (group) => {
       value: Date.now() / 1_000,
       updated_at: DateTime.utc().toSQL()!,
     })
-    const healthyWorker = await client.get('/health/worker')
+    const healthyWorker = await client
+      .get('/health/worker')
+      .header('authorization', monitoringAuthorization)
     healthyWorker.assertStatus(200)
     healthyWorker.assertBodyContains({
       status: 'ok',
@@ -57,6 +65,8 @@ test.group('Health and metrics endpoints', (group) => {
     initial.assertTextIncludes('Wymagają uwagi')
     initial.assertTextIncludes('Włączone funkcje')
     assert.notInclude(initial.text(), 'worker_last_heartbeat_epoch_seconds')
+    assert.notInclude(initial.text(), 'oldestPendingAgeSeconds')
+    assert.notInclude(initial.text(), 'heartbeatAgeSeconds')
 
     await db.table('system_metrics').insert({
       key: 'worker_last_heartbeat_epoch_seconds',
@@ -125,7 +135,9 @@ test.group('Health and metrics endpoints', (group) => {
       updated_at: now.toSQL()!,
     })
 
-    const response = await client.get('/health/worker')
+    const response = await client
+      .get('/health/worker')
+      .header('authorization', monitoringAuthorization)
     response.assertStatus(503)
     const queues = response.body().checks.queues
     assert.equal(queues.status, 'error')
@@ -135,19 +147,28 @@ test.group('Health and metrics endpoints', (group) => {
     assert.isBelow(queues.oldestPendingAgeSeconds, 1_220)
   })
 
-  test('protects Prometheus metrics with a bearer token', async ({ client, assert }) => {
+  test('protects worker diagnostics and Prometheus metrics with a bearer token', async ({
+    client,
+    assert,
+  }) => {
     await db.table('system_metrics').insert({
       key: 'smtp_errors_total',
       value: 2,
       updated_at: DateTime.utc().toSQL()!,
     })
 
-    const anonymous = await client.get('/metrics')
-    anonymous.assertStatus(404)
+    for (const path of ['/health/worker', '/metrics']) {
+      const anonymous = await client.get(path)
+      anonymous.assertStatus(404)
 
-    const metrics = await client
-      .get('/metrics')
-      .header('authorization', 'Bearer test-metrics-token')
+      const wrongToken = await client.get(path).header('authorization', 'Bearer invalid-token')
+      wrongToken.assertStatus(404)
+
+      const missingScheme = await client.get(path).header('authorization', monitoringToken)
+      missingScheme.assertStatus(404)
+    }
+
+    const metrics = await client.get('/metrics').header('authorization', monitoringAuthorization)
     metrics.assertStatus(200)
     assert.include(metrics.text(), 'smtp_errors_total 2')
     assert.include(metrics.text(), 'oldest_price_watch_job_age_seconds')

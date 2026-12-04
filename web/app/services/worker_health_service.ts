@@ -10,10 +10,41 @@ interface HealthCheck {
 }
 
 export default class WorkerHealthService {
+  private metrics = new MetricsService()
+
+  async isReady() {
+    const { ready } = await this.inspectChecks()
+    return ready
+  }
+
   async inspect() {
+    const [{ checks, ready }, counts] = await Promise.all([
+      this.inspectChecks(),
+      this.metrics.queueCounts(),
+    ])
+    return {
+      ready,
+      report: {
+        status: ready ? 'ok' : 'error',
+        checks: {
+          ...checks,
+          queues: {
+            ...checks.queues,
+            pending: counts.alertPending + counts.resetPending,
+            failed: counts.alertFailed + counts.resetFailed,
+          },
+        },
+      },
+    }
+  }
+
+  private async inspectChecks() {
     const workerEnabled = (env.get('ALERTS_ENABLED') ?? false) || (env.get('MAIL_ENABLED') ?? false)
     const checks: Record<string, HealthCheck> = {}
-    const metrics = await new MetricsService().all()
+    const [metrics, oldestPendingAgeSeconds] = await Promise.all([
+      this.metrics.all(),
+      this.metrics.oldestPendingDeliveryAgeSeconds(),
+    ])
     const heartbeat = metrics.get('worker_last_heartbeat_epoch_seconds') ?? 0
     const heartbeatAge = heartbeat > 0 ? Math.max(0, Date.now() / 1_000 - heartbeat) : null
 
@@ -32,33 +63,16 @@ export default class WorkerHealthService {
       }
     }
 
-    const queue = await this.queueState()
-    const queueStale = queue.oldestPendingAgeSeconds > env.get('HEALTH_QUEUE_STALE_SECONDS')
+    const queueStale = oldestPendingAgeSeconds > env.get('HEALTH_QUEUE_STALE_SECONDS')
     checks.queues = {
       status: queueStale ? 'error' : 'ok',
-      pending: queue.pending,
-      failed: queue.failed,
-      oldestPendingAgeSeconds: queue.oldestPendingAgeSeconds,
+      oldestPendingAgeSeconds,
       ...(queueStale
         ? { message: 'Najstarsza wiadomość z kolejki zbyt długo oczekuje na obsługę' }
         : {}),
     }
 
     const ready = Object.values(checks).every((check) => check.status !== 'error')
-    return { ready, report: { status: ready ? 'ok' : 'error', checks } }
-  }
-
-  private async queueState() {
-    const metrics = new MetricsService()
-    const [counts, oldestPendingAgeSeconds] = await Promise.all([
-      metrics.queueCounts(),
-      metrics.oldestPendingDeliveryAgeSeconds(),
-    ])
-
-    return {
-      pending: counts.alertPending + counts.resetPending,
-      failed: counts.alertFailed + counts.resetFailed,
-      oldestPendingAgeSeconds,
-    }
+    return { checks, ready }
   }
 }

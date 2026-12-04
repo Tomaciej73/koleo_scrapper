@@ -48,8 +48,8 @@ const SessionLiveController = () => import('#controllers/session_live_controller
 
 router.get('/health/live', [HealthController, 'live'])
 router.get('/health/ready', [HealthController, 'ready'])
-router.get('/health/worker', [HealthController, 'worker'])
-router.get('/metrics', [MetricsController, 'index'])
+router.get('/health/worker', [HealthController, 'worker']).use(middleware.monitoringAuth())
+router.get('/metrics', [MetricsController, 'index']).use(middleware.monitoringAuth())
 router.post(env.get('CSP_REPORT_URI'), [CspReportsController, 'store']).use(cspReportIpThrottle)
 
 router.on('/').render('pages/home').as('home')
@@ -93,6 +93,9 @@ router
   .group(() => {
     router.get('signup', [controllers.NewAccount, 'create'])
     router.post('signup', [controllers.NewAccount, 'store']).use(authIpThrottle)
+    router.get('signup/confirm', [controllers.NewAccount, 'confirm'])
+    router.post('signup/confirm', [controllers.NewAccount, 'complete']).use(otpIpThrottle)
+    router.post('signup/resend', [controllers.NewAccount, 'resend']).use(otpIpThrottle)
     router.get('login', [controllers.Session, 'create'])
     router.post('login', [controllers.Session, 'store']).use(authIpThrottle)
     router.get('forgot-password', [PasswordResetController, 'create']).as('password_reset.create')

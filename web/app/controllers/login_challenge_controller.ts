@@ -5,6 +5,7 @@ import User from '#models/user'
 import { loginChallengeCodeValidator } from '#validators/user'
 import env from '#start/env'
 import type { HttpContext } from '@adonisjs/core/http'
+import router from '@adonisjs/core/services/router'
 
 export default class LoginChallengeController {
   async create({ session, response, view, auth }: HttpContext) {
@@ -100,16 +101,23 @@ export default class LoginChallengeController {
   async revokePage({ request, response, view }: HttpContext) {
     response.header('Cache-Control', 'no-store')
     response.header('Referrer-Policy', 'no-referrer')
-    const token = String(request.input('token', ''))
-    if (!(await new LoginSecurityService().validAlert(token))) {
-      return response.status(404).send('Link jest nieprawidłowy lub wygasł.')
+    // Let already-issued email links use the same confirmation form.
+    const token: unknown = request.qs().token
+    if (typeof token === 'string' && /^[a-f0-9]{64}$/.test(token)) {
+      const path = router.makeUrl('login_alert.revoke_page')
+      return response
+        .status(302)
+        .location(`${path}#${new URLSearchParams({ token })}`)
+        .send('')
     }
-    return view.render('pages/auth/revoke_login', { token })
+    return view.render('pages/auth/revoke_login')
   }
 
   async revoke({ request, response, session, auth, logger }: HttpContext) {
-    const token = String(request.input('token', ''))
-    const revokedSessionId = await new LoginSecurityService().revokeAlert(token)
+    response.header('Referrer-Policy', 'no-referrer')
+    const token: unknown = request.body().token
+    const revokedSessionId =
+      typeof token === 'string' ? await new LoginSecurityService().revokeAlert(token) : null
     if (!revokedSessionId) {
       session.flash('error', 'Link jest nieprawidłowy lub wygasł.')
     } else {

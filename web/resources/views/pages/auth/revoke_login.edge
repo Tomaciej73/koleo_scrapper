@@ -4,9 +4,24 @@
   </div>
   <h1 class="auth__title">To nie Twoje logowanie?</h1>
   <p class="auth__sub">Potwierdzenie unieważni sesję z wiadomości e-mail i usunie zaufanie do tej przeglądarki. Jeśli ktoś zna Twoje hasło, zmień je zaraz po tej operacji.</p>
-  @form({ route: 'login_alert.revoke', method: 'POST', class: 'auth__form' })
-    <input type="hidden" name="token" value="{{ token }}" />
-    @!button({ text: 'Unieważnij tę sesję', type: 'submit', block: true, class: 'auth__submit' })
+  @form({
+    route: 'login_alert.revoke',
+    method: 'POST',
+    class: 'auth__form',
+    'x-data': 'tokenConfirmationForm',
+    'x-on:submit': 'handleSubmit($event)',
+    'data-invalid-token-message': 'Link do unieważnienia sesji jest nieprawidłowy lub niekompletny.',
+  })
+    <input type="hidden" name="token" x-bind:value="token" />
+    <p class="field__error" x-bind:hidden="!tokenError" x-text="tokenError" hidden x-cloak></p>
+    @!button({
+      text: 'Unieważnij tę sesję',
+      type: 'submit',
+      block: true,
+      class: 'auth__submit',
+      disabled: true,
+      'x-bind:disabled': 'submitDisabled',
+    })
   @end
   <p class="auth__foot">
     @link({ route: 'password_reset.create', class: 'il' })

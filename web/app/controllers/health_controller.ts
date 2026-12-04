@@ -20,7 +20,7 @@ export default class HealthController {
       workerStatus = 'disabled'
     } else if (databaseAvailable) {
       try {
-        const { ready } = await new WorkerHealthService().inspect()
+        const ready = await new WorkerHealthService().isReady()
         workerStatus = ready ? 'ok' : 'error'
       } catch {
         workerStatus = 'unknown'

@@ -153,10 +153,9 @@ test.group('Account management', (group) => {
 
     const reservedAddress = await client.post('/signup').redirects(0).withCsrfToken().form({
       email: 'new-address@example.test',
-      password: 'Qa-Test-2026!',
-      passwordConfirmation: 'Qa-Test-2026!',
     })
     reservedAddress.assertStatus(302)
+    reservedAddress.assertHeader('location', '/signup/confirm')
     assert.isNull(await User.findBy('email', 'new-address@example.test'))
 
     const unauthenticatedCode = await client

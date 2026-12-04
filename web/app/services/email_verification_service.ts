@@ -16,10 +16,18 @@ export type VerificationResult =
 
 export class EmailVerificationDeliveryError extends Error {}
 
+export function emailVerificationCodeLength() {
+  return Math.trunc(Math.min(8, Math.max(6, env.get('EMAIL_VERIFICATION_CODE_LENGTH') ?? 6)))
+}
+
+export function emailVerificationCooldownSeconds() {
+  return Math.max(1, env.get('EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS') ?? 60)
+}
+
 export default class EmailVerificationService {
   async issueCode(user: User, enforceCooldown = false) {
     const now = DateTime.now()
-    const cooldownSeconds = Math.max(1, env.get('EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS') ?? 60)
+    const cooldownSeconds = emailVerificationCooldownSeconds()
 
     if (enforceCooldown && user.emailVerificationSentAt) {
       const elapsedSeconds = now.diff(user.emailVerificationSentAt, 'seconds').seconds
@@ -31,9 +39,7 @@ export default class EmailVerificationService {
       }
     }
 
-    const codeLength = Math.trunc(
-      Math.min(8, Math.max(6, env.get('EMAIL_VERIFICATION_CODE_LENGTH') ?? 6))
-    )
+    const codeLength = emailVerificationCodeLength()
     const code = randomInt(0, 10 ** codeLength)
       .toString()
       .padStart(codeLength, '0')

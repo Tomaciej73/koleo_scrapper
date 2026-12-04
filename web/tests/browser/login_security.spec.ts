@@ -61,7 +61,12 @@ test.group('New-device login security', (group) => {
     const revokeUrl = new URL(
       alertText.match(/Jeśli to nie Ty, otwórz (https?:\/\/\S+)/)?.[1] ?? ''
     )
-    await page.goto(`${revokeUrl.pathname}${revokeUrl.search}`)
+    assert.equal(revokeUrl.search, '')
+    assert.match(revokeUrl.hash, /^#token=[a-f0-9]{64}$/)
+    const revokePage = await page.goto(`${revokeUrl.pathname}${revokeUrl.hash}`)
+    assert.equal(revokePage?.headers()['referrer-policy'], 'no-referrer')
+    assert.equal(revokePage?.headers()['cache-control'], 'no-store')
+    await page.waitForURL('**/login-alert/revoke')
     const revokeText = await page.locator('body').innerText()
     assert.include(revokeText, 'To nie Twoje logowanie?')
     assert.notInclude(revokeText, '@svg(')
@@ -139,13 +144,20 @@ test.group('New-device login security', (group) => {
     const otherContext = await browser.newContext()
     try {
       const otherPage = await otherContext.newPage()
-      await otherPage.goto(
-        new URL(`${revokeUrl.pathname}${revokeUrl.search}`, page.url()).toString()
-      )
-      await Promise.all([
-        otherPage.waitForURL('**/login'),
+      const legacyUrl = new URL(revokeUrl.pathname, page.url())
+      legacyUrl.search = revokeUrl.hash.slice(1)
+      await otherPage.goto(legacyUrl.toString())
+      await otherPage.waitForURL('**/login-alert/revoke')
+      const [submission] = await Promise.all([
+        otherPage.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname === revokeUrl.pathname
+        ),
         otherPage.getByRole('button', { name: 'Unieważnij tę sesję' }).click(),
       ])
+      assert.equal(submission.status(), 302)
+      await otherPage.waitForURL('**/login')
       await page.waitForURL('**/login')
       assert.notInclude(await page.locator('body').innerText(), 'Wyszukiwanie połączeń')
     } finally {

@@ -9,18 +9,22 @@ const email = () =>
 const password = () =>
   vine.string().minLength(env.get('PASSWORD_MIN_LENGTH')).maxLength(env.get('PASSWORD_MAX_LENGTH'))
 const existingPassword = () => vine.string().maxLength(env.get('PASSWORD_MAX_LENGTH'))
+const verificationCode = () =>
+  vine
+    .string()
+    .trim()
+    .regex(/^\d{6,8}$/)
 
-/**
- * Validator to use when performing self-signup
- */
-export const signupValidator = vine.create({
+export const signupValidator = vine.create({ email: email() })
+
+export const completeSignupValidator = vine.create({
+  code: verificationCode(),
   fullName: vine
     .string()
     .trim()
     .maxLength(env.get('FULL_NAME_MAX_LENGTH'))
     .regex(/^[^\p{Cc}\p{Cf}]*$/u)
     .nullable(),
-  email: email().unique({ table: 'users', column: 'email' }),
   password: password(),
   passwordConfirmation: password().sameAs('password'),
 })
@@ -62,10 +66,7 @@ export const totpDisableValidator = vine.create({
 })
 
 export const emailVerificationValidator = vine.create({
-  code: vine
-    .string()
-    .trim()
-    .regex(/^\d{6,8}$/),
+  code: verificationCode(),
 })
 
 export const forgotPasswordValidator = vine.create({

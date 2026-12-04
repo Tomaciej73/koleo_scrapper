@@ -239,7 +239,6 @@ docker compose --env-file /opt/koleo_scrapper/.env_conf build
 docker compose --env-file /opt/koleo_scrapper/.env_conf up -d
 docker compose --env-file /opt/koleo_scrapper/.env_conf ps
 curl -fsS https://koleowatch.dpdns.org/health/ready
-curl -fsS https://koleowatch.dpdns.org/health/worker
 ```
 
 W panelu wyszukaj ČD: „Brno hl.n.” → „Wrocław Główny”, wybierz stacje z listy,
@@ -410,13 +409,13 @@ Przy obserwacji widać ostatnie stany wysyłki e-mail i SMS, bez surowych błęd
 dostawcy. „Przekazano” oznacza przyjęcie przez SMTP lub bramkę SMS, nie
 potwierdzenie dostarczenia do skrzynki lub telefonu.
 
-Nowe konto pozostaje nieaktywne do czasu wpisania kodu z wiadomości e-mail.
-Długość kodu, ważność, limit prób i czas przed ponowną wysyłką określają
-zmienne `EMAIL_VERIFICATION_*` w `.env`.
-Odświeżenie strony lub chwilowa utrata połączenia nie kasuje kodu. Jeśli sesja
-wygaśnie, zalogowanie adresem podanym przy rejestracji i hasłem przywraca ekran
-weryfikacji; tam można też ponownie wysłać kod. Gdy hasło zostało zapomniane,
-reset trafia na aktualny adres konta.
+Rejestracja najpierw wysyła kod na podany adres e-mail. Formularz pokazuje
+ten sam ekran dla nowego, zajętego i zarezerwowanego adresu. Wpisz kod i ustaw
+hasło, aby utworzyć konto. Długość kodu, ważność, limit prób i czas przed
+ponowną wysyłką określają zmienne `EMAIL_VERIFICATION_*` w `.env_conf`.
+Po wygaśnięciu sesji lub kodu rozpocznij rejestrację od nowa. Konta utworzone
+we wcześniejszej wersji mogą nadal dokończyć aktywację po zalogowaniu.
+Reset hasła trafia na aktualny adres konta.
 
 Formularz „Nie pamiętasz hasła?” zleca wysłanie jednorazowego linku przez
 trwałą kolejkę `password_reset_deliveries`. Właściwy token jest przechowywany
@@ -479,9 +478,11 @@ konkretnej sesji. Po potwierdzeniu przeglądarka jest rozpoznawana przez zaszyfr
 `HttpOnly`, a jego losowy identyfikator jest przechowywany w bazie tylko jako
 skrót. Zmiana sieci lub VPN sama w sobie nie wywołuje kodu. Zaufanie wygasa po
 `LOGIN_TRUSTED_DAYS` bez użycia. Użytkownik dostaje wiadomość o nowym logowaniu
-z przyciskiem „To nie ja”; link otwiera stronę potwierdzenia unieważnienia
-wskazanej sesji i jest jednorazowy. Po podejrzanym logowaniu należy też zmienić
-hasło. Unieważnienie sesji z ustawień oraz reset hasła usuwają związane zaufanie.
+z przyciskiem „To nie ja”. Jednorazowy link trzyma token po znaku `#`.
+Przeglądarka wysyła token aplikacji dopiero w formularzu potwierdzenia
+unieważnienia sesji. Wcześniej wysłane linki działają do wygaśnięcia.
+Po podejrzanym logowaniu należy też zmienić hasło. Unieważnienie sesji
+z ustawień oraz reset hasła usuwają związane zaufanie.
 
 Wiadomości bezpieczeństwa pokazują czas, IP i przeglądarkę. Opcjonalna lokalna
 baza [GeoLite2 City](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/)
@@ -833,9 +834,13 @@ obrazu.
 
 - `GET /health/live` potwierdza, że proces HTTP odpowiada,
 - `GET /health/ready` sprawdza wyłącznie gotowość serwera WWW i bazy,
-- `GET /health/worker` niezależnie sprawdza heartbeat workera oraz wiek kolejek,
-- `GET /metrics` zwraca format Prometheus i wymaga nagłówka
-  `Authorization: Bearer <METRICS_TOKEN>`; bez tokenu endpoint zwraca 404.
+- `GET /status` publicznie pokazuje ogólny stan aplikacji i workera,
+- `GET /health/worker` pokazuje monitoringowi heartbeat workera i stan kolejek,
+- `GET /metrics` zwraca metryki w formacie Prometheus.
+
+Obie trasy monitoringu, `/health/worker` i `/metrics`, wymagają nagłówka
+`Authorization: Bearer <METRICS_TOKEN>`. Ustaw token w `.env_conf` oraz
+w kliencie monitoringu. Obie trasy zwracają 404 bez poprawnego tokenu.
 
 Metryki obejmują liczbę i czas zapytań KOLEO, błędy KOLEO i SMTP, przebiegi i
 błędy workera, heartbeat, kolejki wysyłkowe i stan circuit breakera. Progi

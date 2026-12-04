@@ -8,15 +8,6 @@
     'x-data': 'submittingForm',
     'x-on:submit': 'handleSubmit($event)',
   })
-    @field.root({ name: 'fullName' })
-      @!field.label({ text: 'Imię i nazwisko' })
-      @!input.control({
-        autocomplete: 'name',
-        placeholder: 'Ada Lovelace',
-        maxlength: fullNameMaxLength,
-      })
-      @!field.error()
-    @end
     @field.root({ name: 'email' })
       @!field.label({ text: 'Adres e-mail' })
       @!input.control({
@@ -28,36 +19,13 @@
       })
       @!field.error()
     @end
-    @field.root({ name: 'password' })
-      @!field.label({ text: 'Hasło' })
-      @!input.control({
-        type: 'password',
-        autocomplete: 'new-password',
-        placeholder: '••••••••',
-        required: true,
-        maxlength: passwordMaxLength,
-      })
-      <span class="field__hint">Od {{ passwordMinLength }} do {{ passwordMaxLength }} znaków.</span>
-      @!field.error()
-    @end
-    @field.root({ name: 'passwordConfirmation' })
-      @!field.label({ text: 'Powtórz hasło' })
-      @!input.control({
-        type: 'password',
-        autocomplete: 'new-password',
-        placeholder: '••••••••',
-        required: true,
-        maxlength: passwordMaxLength,
-      })
-      @!field.error()
-    @end
     @!button({
-      text: 'Załóż konto',
+      text: 'Wyślij kod',
       type: 'submit',
       block: true,
       class: 'auth__submit',
       'x-bind:disabled': 'submitting',
-      'x-text': "submitting ? 'Tworzenie konta…' : 'Załóż konto'",
+      'x-text': "submitting ? 'Wysyłam…' : 'Wyślij kod'",
     })
   @end
 

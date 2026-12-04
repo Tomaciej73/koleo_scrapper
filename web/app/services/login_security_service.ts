@@ -240,23 +240,12 @@ export default class LoginSecurityService {
       created_at: DateTime.utc().toSQL(),
     })
     const url = new URL('/login-alert/revoke', env.get('APP_URL'))
-    url.searchParams.set('token', token)
+    url.hash = new URLSearchParams({ token }).toString()
     await new NotificationService().sendNewLoginAlert(
       user.email,
       await new SecurityMailContextService().describe(request),
       url.toString(),
       env.get('LOGIN_ALERT_ACTION_TTL_MINUTES')
-    )
-  }
-
-  async validAlert(token: string) {
-    if (!/^[a-f0-9]{64}$/.test(token)) return false
-    return Boolean(
-      await db
-        .from('login_alert_tokens')
-        .where('token_hash', digest(token))
-        .where('expires_at', '>', DateTime.utc().toSQL()!)
-        .first()
     )
   }
 

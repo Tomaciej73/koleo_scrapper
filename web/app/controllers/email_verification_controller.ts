@@ -2,9 +2,10 @@ import User from '#models/user'
 import EmailVerificationService, {
   EMAIL_VERIFICATION_SESSION_KEY,
   EmailVerificationDeliveryError,
+  emailVerificationCodeLength,
+  emailVerificationCooldownSeconds,
 } from '#services/email_verification_service'
 import { emailVerificationValidator } from '#validators/user'
-import env from '#start/env'
 import type { HttpContext } from '@adonisjs/core/http'
 import { DateTime } from 'luxon'
 import { AUTH_VERSION_SESSION_KEY } from '#services/auth_session_service'
@@ -26,10 +27,8 @@ export default class EmailVerificationController {
       return response.redirect().toRoute('session.create')
     }
 
-    const codeLength = Math.trunc(
-      Math.min(8, Math.max(6, env.get('EMAIL_VERIFICATION_CODE_LENGTH') ?? 6))
-    )
-    const cooldownSeconds = Math.max(1, env.get('EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS') ?? 60)
+    const codeLength = emailVerificationCodeLength()
+    const cooldownSeconds = emailVerificationCooldownSeconds()
     const elapsedSeconds = user.emailVerificationSentAt
       ? DateTime.now().diff(user.emailVerificationSentAt, 'seconds').seconds
       : cooldownSeconds
