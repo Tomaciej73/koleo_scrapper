@@ -2,6 +2,7 @@ import PriceObservation from '#models/price_observation'
 import PriceWatch from '#models/price_watch'
 import User from '#models/user'
 import EmailVerificationService, {
+  EmailVerificationDeliveryError,
   EMAIL_VERIFICATION_SESSION_KEY,
 } from '#services/email_verification_service'
 import NotificationService from '#services/notification_service'
@@ -178,11 +179,7 @@ export default class AccountController {
     if (
       await User.query()
         .whereNot('id', user.id)
-        .where((query) => {
-          query
-            .whereRaw('LOWER(TRIM(email)) = ?', [normalizedEmail])
-            .orWhereRaw('LOWER(TRIM(pending_email)) = ?', [normalizedEmail])
-        })
+        .whereRaw('LOWER(TRIM(email)) = ?', [normalizedEmail])
         .first()
     ) {
       session.flash('error', 'Nie można użyć tego adresu e-mail.')
@@ -195,30 +192,23 @@ export default class AccountController {
     }
 
     const previousEmailHash = SecurityEventService.emailHash(user.email)
-    user.pendingEmail = normalizedEmail
-    user.emailVerificationCodeHash = null
-    user.emailVerificationExpiresAt = null
-    user.emailVerificationSentAt = null
-    user.emailVerificationAttempts = 0
     try {
-      await user.save()
-    } catch (error) {
-      if (
-        (error as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE' ||
-        (error as { code?: string }).code === '23505'
-      ) {
-        session.flash('error', 'Nie można użyć tego adresu e-mail.')
+      const result = await new EmailVerificationService().issueCode(user, {
+        pendingEmail: normalizedEmail,
+      })
+      if (result.status !== 'sent') {
+        session.flash(
+          'error',
+          result.status === 'conflict'
+            ? 'Nie można użyć tego adresu e-mail.'
+            : 'Żądanie zmiany adresu uległo zmianie. Otwórz ustawienia i spróbuj ponownie.'
+        )
         session.flash('accountAction', 'email')
         return response.redirect().back()
       }
-      throw error
-    }
-    session.put(EMAIL_VERIFICATION_SESSION_KEY, user.id)
-
-    try {
-      await new EmailVerificationService().issueCode(user)
       session.flash('success', 'Wysłaliśmy kod potwierdzający na nowy adres e-mail.')
     } catch (error) {
+      if (!(error instanceof EmailVerificationDeliveryError)) throw error
       logger.error(
         { err: error, event: 'account_email_verification_delivery_failed', userId: user.id },
         'Zmiana adresu e-mail została zapisana, ale wysyłka kodu nie powiodła się'
@@ -228,6 +218,7 @@ export default class AccountController {
         'Stary adres pozostaje aktywny. Nie udało się wysłać kodu na nowy adres; spróbuj ponownie.'
       )
     }
+    session.put(EMAIL_VERIFICATION_SESSION_KEY, user.id)
     try {
       await new NotificationService().sendEmailChangeRequested(
         user.email,
@@ -244,7 +235,7 @@ export default class AccountController {
         event: 'account_email_change_requested',
         userId: user.id,
         previousEmailHash,
-        pendingEmailHash: SecurityEventService.emailHash(user.pendingEmail),
+        pendingEmailHash: SecurityEventService.emailHash(normalizedEmail),
         ...SecurityEventService.requestContext(request),
       },
       'Użytkownik rozpoczął zmianę adresu e-mail'

@@ -141,7 +141,6 @@ export default class SignupVerificationService {
         const email = verification.email
         const addressInUse = await User.query({ client: trx })
           .whereRaw('LOWER(TRIM(email)) = ?', [email])
-          .orWhereRaw('LOWER(TRIM(pending_email)) = ?', [email])
           .first()
         if (addressInUse) return { status: 'unavailable' } as const
 

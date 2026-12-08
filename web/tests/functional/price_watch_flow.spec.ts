@@ -8,6 +8,9 @@ import AlertOutboxService from '#services/alert_outbox_service'
 import NotificationService from '#services/notification_service'
 import PriceObservationRetentionService from '#services/price_observation_retention_service'
 import NbpExchangeRateService from '#services/nbp_exchange_rate_service'
+import JourneyValidationService, {
+  JourneyValidationError,
+} from '#services/journey_validation_service'
 import TargetCurrencyMigration from '#database/migrations/1795007600000_add_price_watch_target_currency'
 import env from '#start/env'
 import testUtils from '@adonisjs/core/services/test_utils'
@@ -385,23 +388,45 @@ test.group('Price watch flow', (group) => {
       }))
     )
 
-    const response = await client
-      .post('/favorites')
-      .redirects(0)
-      .withSession({ authVersion: user.authVersion })
-      .loginAs(user)
-      .withCsrfToken()
-      .form({
-        origin: 'Wrocław Główny',
-        originStationId: '1',
-        destination: 'Olsztyn Główny',
-        destinationStationId: '4',
-        travelDate,
-        departureTime: '23:30',
-        connectionUuid: 'demo-over-limit',
-      })
+    let validations = 0
+    const originalValidate = JourneyValidationService.prototype.validate
+    JourneyValidationService.prototype.validate = async () => {
+      validations += 1
+    }
+    try {
+      const submit = (provider: string, departureTime: string) =>
+        client
+          .post('/favorites')
+          .redirects(0)
+          .withSession({ authVersion: user.authVersion })
+          .loginAs(user)
+          .withCsrfToken()
+          .form({
+            provider,
+            origin: 'Wrocław Główny',
+            originStationId: '1',
+            destination: 'Olsztyn Główny',
+            destinationStationId: '4',
+            travelDate,
+            departureTime,
+            connectionUuid: 'demo-limit-0',
+          })
 
-    response.assertStatus(302)
+      const overLimit = await submit('cd', '23:30')
+      overLimit.assertStatus(302)
+      overLimit.assertFlashMessage(
+        'error',
+        `Osiągnięto limit ${maximumWatches} obserwowanych połączeń.`
+      )
+      assert.equal(validations, 0)
+
+      const update = await submit('demo', '00:00')
+      update.assertHeader('location', '/favorites')
+      update.assertFlashMessage('success', 'Zaktualizowano obserwację tego połączenia.')
+      assert.equal(validations, 1)
+    } finally {
+      JourneyValidationService.prototype.validate = originalValidate
+    }
     assert.equal(
       await PriceWatch.query()
         .where('userId', user.id)
@@ -410,6 +435,47 @@ test.group('Price watch flow', (group) => {
         .then((row) => Number(row.$extras.total)),
       maximumWatches
     )
+  })
+
+  test('limits watch validation for a provider across accounts', async ({ client, assert }) => {
+    const originalBudget = env.get('RATE_LIMIT_WATCH_STORE_PROVIDER_REQUESTS')
+    env.set('RATE_LIMIT_WATCH_STORE_PROVIDER_REQUESTS', 1)
+    const originalValidate = JourneyValidationService.prototype.validate
+    let validations = 0
+    JourneyValidationService.prototype.validate = async () => {
+      validations += 1
+      throw new JourneyValidationError('Testowy wynik sprawdzenia stacji.')
+    }
+    try {
+      const submit = async (email: string) => {
+        const user = await User.create({ email, password: 'Qa-Test-2026!' })
+        return client
+          .post('/favorites')
+          .redirects(0)
+          .withCsrfToken()
+          .withSession({ authVersion: user.authVersion })
+          .loginAs(user)
+          .form({
+            provider: 'cd',
+            origin: 'Wrocław Główny',
+            originStationId: '1',
+            destination: 'Olsztyn Główny',
+            destinationStationId: '4',
+            travelDate: futureDate(),
+            departureTime: '14:54',
+            connectionUuid: 'cd-test-limit',
+          })
+      }
+      const allowed = await submit('first-watch-limit@example.test')
+      allowed.assertStatus(302)
+      const rejected = await submit('second-watch-limit@example.test')
+      rejected.assertStatus(429)
+      rejected.assertTextIncludes('Zbyt wiele prób.')
+      assert.equal(validations, 1)
+    } finally {
+      env.set('RATE_LIMIT_WATCH_STORE_PROVIDER_REQUESTS', originalBudget)
+      JourneyValidationService.prototype.validate = originalValidate
+    }
   })
 
   test('sets the baseline from the first available worker price', async ({ assert }) => {

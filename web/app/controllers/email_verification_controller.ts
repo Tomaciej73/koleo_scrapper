@@ -129,13 +129,13 @@ export default class EmailVerificationController {
     }
 
     try {
-      const result = await new EmailVerificationService().issueCode(user, true)
-      if (!result.sent) {
+      const result = await new EmailVerificationService().issueCode(user, { enforceCooldown: true })
+      if (result.status === 'cooldown') {
         session.flash(
           'error',
           `Poczekaj ${result.retryAfterSeconds} s przed wysłaniem kolejnego kodu.`
         )
-      } else {
+      } else if (result.status === 'sent') {
         logger.info(
           {
             event: 'email_verification_resent',
@@ -145,6 +145,8 @@ export default class EmailVerificationController {
           'Ponownie wysłano kod potwierdzający adres e-mail'
         )
         session.flash('success', 'Nowy kod aktywacyjny został wysłany.')
+      } else {
+        session.flash('error', 'Żądanie zmiany adresu uległo zmianie. Spróbuj ponownie.')
       }
     } catch (error) {
       logger.error({ err: error }, 'Ponowna wysyłka kodu weryfikacyjnego nie powiodła się')

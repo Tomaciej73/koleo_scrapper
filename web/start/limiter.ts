@@ -1,4 +1,6 @@
+import type { PriceProviderName } from '#services/connection_search_service'
 import env from '#start/env'
+import { errors as limiterErrors } from '@adonisjs/limiter'
 import limiter from '@adonisjs/limiter/services/main'
 
 const tooManyRequests = (error: { setMessage(message: string): unknown }) => {
@@ -137,6 +139,36 @@ export const searchUserThrottle = byUser(
   searchWindow,
   blockSeconds
 )
+const watchStoreRequests =
+  env.get('RATE_LIMIT_WATCH_STORE_REQUESTS') ?? env.get('RATE_LIMIT_SEARCH_REQUESTS')
+export const watchStoreIpThrottle = byIp(
+  'watch_store_ip',
+  watchStoreRequests,
+  searchWindow,
+  blockSeconds
+)
+export const watchStoreUserThrottle = byUser(
+  'watch_store_user',
+  watchStoreRequests,
+  searchWindow,
+  blockSeconds
+)
+
+export async function consumeWatchStoreProviderLimit(provider: PriceProviderName) {
+  try {
+    await limiter
+      .use({
+        requests:
+          env.get('RATE_LIMIT_WATCH_STORE_PROVIDER_REQUESTS') ??
+          env.get('RATE_LIMIT_SEARCH_REQUESTS'),
+        duration: searchWindow,
+      })
+      .consume(`watch-store-provider:${provider}`)
+  } catch (error) {
+    if (error instanceof limiterErrors.E_TOO_MANY_REQUESTS) tooManyRequests(error)
+    throw error
+  }
+}
 export const checkNowIpThrottle = byIp(
   'check_now_ip',
   env.get('RATE_LIMIT_CHECK_NOW_REQUESTS'),

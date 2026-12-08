@@ -1,11 +1,13 @@
 import AlertOutbox from '#models/alert_outbox'
 import PriceWatch from '#models/price_watch'
+import PriceObservation from '#models/price_observation'
 import User from '#models/user'
 import ConnectionSearchService, { type ConnectionResult } from '#services/connection_search_service'
 import PriceAlertService from '#services/price_alert_service'
 import AlertOutboxService from '#services/alert_outbox_service'
 import testUtils from '@adonisjs/core/services/test_utils'
 import mail from '@adonisjs/mail/services/main'
+import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 
@@ -99,6 +101,46 @@ test.group('Alert rules and delivery history', (group) => {
           .then((rows) => Number(rows[0].$extras.total)),
         1
       )
+    } finally {
+      ConnectionSearchService.prototype.search = originalSearch
+    }
+  })
+
+  test('rolls back the price and history on an outbox write failure and retries the alert', async ({
+    assert,
+  }) => {
+    const user = await User.create({ email: 'retry-price@example.test', password: 'Qa-Test-2026!' })
+    const watch = await createWatch(user, 'all_changes', 10_000)
+    const originalSearch = ConnectionSearchService.prototype.search
+    ConnectionSearchService.prototype.search = async () => [
+      connection(travelDate(), 9_000, 'available'),
+    ]
+    try {
+      await db.rawQuery(`
+        CREATE TRIGGER test_fail_outbox_insert BEFORE INSERT ON alert_outbox
+        BEGIN SELECT RAISE(ABORT, 'outbox write failed in test'); END
+      `)
+      const service = new PriceAlertService()
+      try {
+        const failed = await service.checkForUser(user.id)
+        assert.equal(failed.errors, 1)
+        assert.equal(failed.alertsQueued, 0)
+        await watch.refresh()
+        assert.equal(watch.lastPriceCents, 10_000)
+        assert.isNotNull(watch.lastErrorAt)
+        assert.lengthOf(await PriceObservation.query().where('priceWatchId', watch.id), 0)
+        assert.lengthOf(await AlertOutbox.query().where('priceWatchId', watch.id), 0)
+      } finally {
+        await db.rawQuery('DROP TRIGGER test_fail_outbox_insert')
+      }
+
+      const retried = await service.checkForUser(user.id)
+      assert.equal(retried.alertsQueued, 1)
+      assert.equal(retried.delivered, 1)
+      await watch.refresh()
+      assert.equal(watch.lastPriceCents, 9_000)
+      assert.lengthOf(await PriceObservation.query().where('priceWatchId', watch.id), 1)
+      assert.lengthOf(await AlertOutbox.query().where('priceWatchId', watch.id), 1)
     } finally {
       ConnectionSearchService.prototype.search = originalSearch
     }

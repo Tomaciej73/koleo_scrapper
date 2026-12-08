@@ -1,5 +1,6 @@
 import PriceObservation from '#models/price_observation'
 import PriceWatch from '#models/price_watch'
+import User from '#models/user'
 import AlertOutboxService, { type EnqueueResult } from '#services/alert_outbox_service'
 import ConnectionSearchService, {
   ConnectionSearchError,
@@ -16,6 +17,7 @@ import {
 import env from '#start/env'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
 
@@ -113,7 +115,6 @@ export default class PriceAlertService {
         continue
       }
       const now = DateTime.utc()
-      let targetStateBeforeUnqueuedAlert: boolean | null | undefined
       try {
         const localNow = now.setZone(timezone)
         const departureAt =
@@ -231,11 +232,25 @@ export default class PriceAlertService {
         if (connection.priceCents === null) {
           watch.lastErrorMessage = null
           watch.lastErrorAt = null
-          await watch.save()
+          const eventId =
+            notificationRule === 'availability' ? watch.availabilityAlertEventId : null
+          const alertRate =
+            eventId && watchProvider === 'cd' ? await this.exchangeRateService.getCzkRate() : null
+          const enqueueResult = await this.persistCheck(watch, token, now, async (trx) => {
+            if (!eventId) return 'not_requested'
+            const result = await outboxService.enqueueAvailabilityAlert(
+              watch,
+              null,
+              eventId,
+              alertRate,
+              trx
+            )
+            if (result !== 'daily_limit') watch.availabilityAlertEventId = null
+            return result
+          })
+          if (!enqueueResult) continue
           if (wasMissing) summary.recovered += 1
-          if (notificationRule === 'availability' && watch.availabilityAlertEventId) {
-            await this.queueAvailabilityAlert(outboxService, watch, null, summary, now)
-          }
+          await this.recordEnqueueResult(watch, enqueueResult, summary)
           logger.info(
             {
               event:
@@ -261,11 +276,12 @@ export default class PriceAlertService {
           continue
         }
 
+        const priceCents = connection.priceCents
         const storedPrice = watch.lastPriceCents
-        const previousPrice = storedPrice ?? connection.priceCents
-        const priceChanged = storedPrice !== null && storedPrice !== connection.priceCents
-        const priceDropped = storedPrice !== null && connection.priceCents < storedPrice
-        const priceIncreased = storedPrice !== null && connection.priceCents > storedPrice
+        const previousPrice = storedPrice ?? priceCents
+        const priceChanged = storedPrice !== null && storedPrice !== priceCents
+        const priceDropped = storedPrice !== null && priceCents < storedPrice
+        const priceIncreased = storedPrice !== null && priceCents > storedPrice
         const needsPlnConversion =
           watch.provider === 'cd' &&
           watch.targetPriceCurrency !== 'CZK' &&
@@ -273,9 +289,9 @@ export default class PriceAlertService {
         const czkRate = needsPlnConversion ? await this.exchangeRateService.getCzkRate() : null
         const comparedPriceCents = needsPlnConversion
           ? czkRate
-            ? czkToPlnCents(connection.priceCents, czkRate)
+            ? czkToPlnCents(priceCents, czkRate)
             : null
-          : connection.priceCents
+          : priceCents
         const previousTargetMet = watch.lastTargetMet === null ? null : Boolean(watch.lastTargetMet)
         const targetMet =
           watch.targetPriceCents !== null && comparedPriceCents !== null
@@ -309,22 +325,11 @@ export default class PriceAlertService {
             connection.ticketAvailability === 'available' &&
             watch.availabilityAlertEventId !== null,
         })
-        const shouldNotify = notificationReason !== null
-        if (
-          notificationReason === 'target_reached' ||
-          notificationReason === 'exchange_rate_target_reached'
-        ) {
-          targetStateBeforeUnqueuedAlert = previousTargetMet
-        }
-
         if (watch.baselinePriceCents === null && storedPrice === null) {
-          watch.baselinePriceCents = connection.priceCents
+          watch.baselinePriceCents = priceCents
         }
-        watch.lastPriceCents = connection.priceCents
-        watch.lowestPriceCents = Math.min(
-          watch.lowestPriceCents ?? connection.priceCents,
-          connection.priceCents
-        )
+        watch.lastPriceCents = priceCents
+        watch.lowestPriceCents = Math.min(watch.lowestPriceCents ?? priceCents, priceCents)
         watch.lastErrorMessage = null
         watch.lastErrorAt = null
         if (watch.targetPriceCents === null) {
@@ -336,28 +341,72 @@ export default class PriceAlertService {
           watch.lastNbpRateMid = String(czkRate.mid)
           watch.lastNbpTableNumber = czkRate.tableNumber
         }
-        await watch.save()
-        if (wasMissing) summary.recovered += 1
-
-        const observation =
+        const needsObservation =
           storedPrice === null ||
           priceChanged ||
           rateSnapshotNeeded ||
           (targetMet !== null && previousTargetMet !== targetMet)
-            ? await PriceObservation.create({
-                priceWatchId: watch.id,
-                priceCents: connection.priceCents,
-                comparedPriceCents: watch.targetPriceCents === null ? null : comparedPriceCents,
-                targetPriceCents: watch.targetPriceCents,
-                targetPriceCurrency:
-                  watch.targetPriceCents === null ? null : watch.targetPriceCurrency,
-                targetMet,
-                nbpRateMid: czkRate ? String(czkRate.mid) : null,
-                nbpEffectiveDate: czkRate?.effectiveDate ?? null,
-                nbpTableNumber: czkRate?.tableNumber ?? null,
-                observedAt: now,
-              })
+        const alertRate =
+          notificationReason && watchProvider === 'cd' && !needsPlnConversion
+            ? await this.exchangeRateService.getCzkRate()
+            : czkRate
+        const enqueueResult = await this.persistCheck(watch, token, now, async (trx) => {
+          const observation = needsObservation
+            ? await PriceObservation.create(
+                {
+                  priceWatchId: watch.id,
+                  priceCents,
+                  comparedPriceCents: watch.targetPriceCents === null ? null : comparedPriceCents,
+                  targetPriceCents: watch.targetPriceCents,
+                  targetPriceCurrency:
+                    watch.targetPriceCents === null ? null : watch.targetPriceCurrency,
+                  targetMet,
+                  nbpRateMid: czkRate ? String(czkRate.mid) : null,
+                  nbpEffectiveDate: czkRate?.effectiveDate ?? null,
+                  nbpTableNumber: czkRate?.tableNumber ?? null,
+                  observedAt: now,
+                },
+                { client: trx }
+              )
             : null
+          if (!notificationReason) return 'not_requested'
+          if (notificationReason === 'availability') {
+            const eventId = watch.availabilityAlertEventId!
+            const result = await outboxService.enqueueAvailabilityAlert(
+              watch,
+              priceCents,
+              eventId,
+              alertRate,
+              trx
+            )
+            if (result !== 'daily_limit') watch.availabilityAlertEventId = null
+            return result
+          }
+          const idempotencyEvent =
+            priceChanged && observation
+              ? `observation:${observation.id}`
+              : previousTargetMet === false
+                ? `target-crossed:${watch.targetPriceCurrency}:${watch.targetPriceCents}:${priceCents}:${czkRate?.tableNumber}:${czkRate?.mid}`
+                : `target:${watch.targetPriceCurrency}:${watch.targetPriceCents}:${priceCents}`
+          const result = await outboxService.enqueuePriceAlert(
+            watch,
+            previousPrice,
+            priceCents,
+            idempotencyEvent,
+            {
+              czkRate: alertRate,
+              reason: notificationReason,
+              trx,
+            }
+          )
+          if (result === 'daily_limit' && notificationReason !== 'price_change') {
+            watch.lastTargetMet = previousTargetMet
+          }
+          return result
+        })
+        if (!enqueueResult) continue
+        if (wasMissing) summary.recovered += 1
+        await this.recordEnqueueResult(watch, enqueueResult, summary)
 
         if (priceChanged) {
           summary.priceChanges += 1
@@ -368,52 +417,6 @@ export default class PriceAlertService {
           }
         } else if (storedPrice !== null) {
           summary.unchanged += 1
-        }
-
-        let enqueueResult: EnqueueResult | 'not_requested' = 'not_requested'
-        if (shouldNotify) {
-          if (notificationReason === 'availability') {
-            enqueueResult = await this.queueAvailabilityAlert(
-              outboxService,
-              watch,
-              connection.priceCents,
-              summary,
-              now
-            )
-          } else {
-            const idempotencyEvent =
-              priceChanged && observation
-                ? `observation:${observation.id}`
-                : previousTargetMet === false
-                  ? `target-crossed:${watch.targetPriceCurrency}:${watch.targetPriceCents}:${connection.priceCents}:${czkRate?.tableNumber}:${czkRate?.mid}`
-                  : `target:${watch.targetPriceCurrency}:${watch.targetPriceCents}:${connection.priceCents}`
-            enqueueResult = await outboxService.enqueuePriceAlert(
-              watch,
-              previousPrice,
-              connection.priceCents,
-              idempotencyEvent,
-              { czkRate: needsPlnConversion ? czkRate : undefined, reason: notificationReason }
-            )
-          }
-          if (enqueueResult === 'queued' && notificationReason !== 'availability') {
-            summary.alertsQueued += 1
-          } else if (enqueueResult === 'daily_limit' && notificationReason !== 'availability') {
-            summary.errors += 1
-            if (targetStateBeforeUnqueuedAlert !== undefined) {
-              watch.lastTargetMet = targetStateBeforeUnqueuedAlert
-            }
-            watch.lastErrorMessage = `Osiągnięto dzienny limit ${env.get('ALERT_DAILY_MAX_MESSAGES_PER_USER')} alertów.`
-            watch.lastErrorAt = now
-            await watch.save()
-            this.logWatchWarning(
-              watch,
-              'daily_alert_limit',
-              watch.lastErrorMessage,
-              'Alert cenowy nie został dodany do kolejki'
-            )
-            await new MetricsService().increment('worker_watch_errors_total')
-          }
-          targetStateBeforeUnqueuedAlert = undefined
         }
 
         logger.info(
@@ -452,12 +455,21 @@ export default class PriceAlertService {
         )
       } catch (error) {
         summary.errors += 1
-        if (targetStateBeforeUnqueuedAlert !== undefined) {
-          watch.lastTargetMet = targetStateBeforeUnqueuedAlert
-        }
-        watch.lastErrorMessage = this.userFacingError(error)
-        watch.lastErrorAt = now
-        await watch.save()
+        await db
+          .from('price_watches')
+          .where('id', watch.id)
+          .where('processing_token', token)
+          .whereIn('status', manuallyCheckableStatuses)
+          .update({
+            last_error_message: this.userFacingError(error),
+            last_error_at: now.toSQL(),
+            last_checked_at: now.toSQL(),
+            next_check_at:
+              watch.$original.status === 'connection_missing'
+                ? null
+                : now.plus({ minutes: this.checkIntervalFor(watch) }).toSQL(),
+            updated_at: now.toSQL(),
+          })
         logger.error(
           { err: error, event: 'watch_check_failed', trigger, ...this.watchLogContext(watch) },
           'Sprawdzenie obserwowanej ceny nie powiodło się'
@@ -523,33 +535,52 @@ export default class PriceAlertService {
       .update({ processing_token: null, processing_started_at: null })
   }
 
-  private async queueAvailabilityAlert(
-    outboxService: AlertOutboxService,
+  private async persistCheck(
     watch: PriceWatch,
-    priceCents: number | null,
-    summary: AlertCheckSummary,
-    now: DateTime
-  ): Promise<EnqueueResult> {
-    if (!watch.availabilityAlertEventId) return 'duplicate'
-    const czkRate = watch.provider === 'cd' ? await this.exchangeRateService.getCzkRate() : null
-    const result = await outboxService.enqueueAvailabilityAlert(
-      watch,
-      priceCents,
-      watch.availabilityAlertEventId,
-      czkRate
-    )
-    if (result === 'queued' || result === 'duplicate') {
-      watch.availabilityAlertEventId = null
+    token: string,
+    now: DateTime,
+    enqueue: (trx: TransactionClientContract) => Promise<EnqueueResult | 'not_requested'>
+  ) {
+    return db.transaction(async (trx) => {
+      // Take locks in the same order as account and watch updates.
+      await User.query({ client: trx }).where('id', watch.userId).forUpdate().first()
+      const current = await trx
+        .from('price_watches')
+        .select('id')
+        .where('id', watch.id)
+        .where('processing_token', token)
+        .whereIn('status', manuallyCheckableStatuses)
+        .forUpdate()
+        .first()
+      if (!current) return null
+
+      const result = await enqueue(trx)
+      if (result === 'daily_limit') {
+        watch.lastErrorMessage = `Osiągnięto dzienny limit ${env.get('ALERT_DAILY_MAX_MESSAGES_PER_USER')} alertów.`
+        watch.lastErrorAt = now
+      }
+      watch.useTransaction(trx)
       await watch.save()
-      if (result === 'queued') summary.alertsQueued += 1
-    } else {
+      return result
+    })
+  }
+
+  private async recordEnqueueResult(
+    watch: PriceWatch,
+    result: EnqueueResult | 'not_requested',
+    summary: AlertCheckSummary
+  ) {
+    if (result === 'queued') summary.alertsQueued += 1
+    if (result === 'daily_limit') {
       summary.errors += 1
-      watch.lastErrorMessage = `Osiągnięto dzienny limit ${env.get('ALERT_DAILY_MAX_MESSAGES_PER_USER')} alertów.`
-      watch.lastErrorAt = now
-      await watch.save()
+      this.logWatchWarning(
+        watch,
+        'daily_alert_limit',
+        watch.lastErrorMessage!,
+        'Alert nie został dodany do kolejki'
+      )
       await new MetricsService().increment('worker_watch_errors_total')
     }
-    return result
   }
 
   private async registerConnectionMiss(

@@ -88,7 +88,7 @@ test.group('Account verification', (group) => {
     replay.assertHeader('location', '/signup')
   })
 
-  test('responds equally for new, existing and reserved email addresses before proof', async ({
+  test('responds equally before proof and lets the verified owner claim a pending email', async ({
     client,
     assert,
   }) => {
@@ -138,13 +138,15 @@ test.group('Account verification', (group) => {
           passwordConfirmation: 'Inne-haslo-2026!',
         })
       confirmation.assertStatus(302)
-      confirmation.assertHeader('location', '/login')
+      confirmation.assertHeader('location', email === active.email ? '/login' : '/dashboard')
     }
     const unchanged = await User.verifyCredentials(active.email, 'Qa-Test-2026!')
     assert.equal(unchanged.id, active.id)
     await active.refresh()
     assert.equal(active.pendingEmail, 'reserved@example.test')
-    assert.isNull(await User.findBy('email', active.pendingEmail!))
+    const owner = await User.findByOrFail('email', active.pendingEmail!)
+    assert.notEqual(owner.id, active.id)
+    assert.isNotNull(owner.emailVerifiedAt)
   })
 
   test('resumes signup verification after the original session is lost', async ({

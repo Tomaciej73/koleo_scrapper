@@ -26,6 +26,8 @@ import {
   otpIpThrottle,
   searchIpThrottle,
   searchUserThrottle,
+  watchStoreIpThrottle,
+  watchStoreUserThrottle,
   passwordResetIpThrottle,
   cspReportIpThrottle,
   loginChallengeIpThrottle,
@@ -186,7 +188,11 @@ router
     router
       .post('/account/sessions/revoke-all', [AccountController, 'revokeAllSessions'])
       .as('account.sessions.revoke_all')
-    router.post('/favorites', [PriceWatchesController, 'store']).as('price_watches.store')
+    router
+      .post('/favorites', [PriceWatchesController, 'store'])
+      .as('price_watches.store')
+      .use(watchStoreIpThrottle)
+      .use(watchStoreUserThrottle)
     router
       .post('/favorites/:id/interval', [PriceWatchesController, 'updateInterval'])
       .as('price_watches.interval')

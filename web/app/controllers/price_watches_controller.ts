@@ -6,6 +6,7 @@ import JourneyValidationService, {
   JourneyValidationError,
 } from '#services/journey_validation_service'
 import env from '#start/env'
+import { consumeWatchStoreProviderLimit } from '#start/limiter'
 import {
   priceWatchIntervalValidator,
   priceWatchSettingsValidator,
@@ -14,6 +15,7 @@ import {
 } from '#validators/connections'
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { DateTime } from 'luxon'
 import ConnectionSearchService, {
   ConnectionSearchError,
@@ -227,6 +229,7 @@ export default class PriceWatchesController {
   }
 
   async store({ auth, request, response, session }: HttpContext) {
+    const user = auth.getUserOrFail()
     const payload = await request.validateUsing(priceWatchValidator)
     const notificationChannel = payload.notificationChannel ?? 'email'
     const notificationRule = payload.notificationRule ?? 'all_changes'
@@ -234,16 +237,55 @@ export default class PriceWatchesController {
       session.flash('error', 'Dla reguły „Tylko osiągnięcie progu” podaj cenę większą od zera.')
       return response.redirect().back()
     }
-    if (notificationChannel !== 'email' && !this.smsAvailable(auth.user!)) {
+    if (notificationChannel !== 'email' && !this.smsAvailable(user)) {
       session.flash(
         'error',
         'Najpierw potwierdź numer telefonu w ustawieniach konta i skonfiguruj bramkę SMS.'
       )
       return response.redirect().back()
     }
+    const timezone = env.get('APP_TIMEZONE') ?? 'Europe/Warsaw'
+    const travelDate = DateTime.fromISO(payload.travelDate, { zone: timezone })
+    if (!travelDate.isValid) {
+      session.flash('error', 'Nieprawidłowa data podróży.')
+      return response.redirect().back()
+    }
     let provider
     try {
       provider = resolvePriceProvider(payload.provider)
+    } catch (error) {
+      if (!(error instanceof ConnectionSearchError)) throw error
+      session.flash('error', error.message)
+      return response.redirect().back()
+    }
+
+    const journeyKey = provider === 'flixbus' ? payload.connectionUuid : ''
+    const maxWatches = env.get('PRICE_WATCH_MAX_PER_USER')
+    const limitMessage = `Osiągnięto limit ${maxWatches} obserwowanych połączeń.`
+    const userWatches = (client?: TransactionClientContract) =>
+      PriceWatch.query({ client }).where('userId', user.id)
+    const existingWatch = (client?: TransactionClientContract) =>
+      userWatches(client)
+        .where('provider', provider)
+        .where('origin', payload.origin)
+        .where('destination', payload.destination)
+        .where('travelDate', travelDate.toISODate()!)
+        .where('departureTime', payload.departureTime)
+        .where('journeyKey', journeyKey)
+        .first()
+    const atLimit = async (client?: TransactionClientContract) => {
+      const count = await userWatches(client).count('* as total').firstOrFail()
+      return Number(count.$extras.total) >= maxWatches
+    }
+    if ((await atLimit()) && !(await existingWatch())) {
+      session.flash('error', limitMessage)
+      return response.redirect().back()
+    }
+
+    if (provider !== 'demo') {
+      await consumeWatchStoreProviderLimit(provider)
+    }
+    try {
       await new JourneyValidationService().validate({ ...payload, provider })
     } catch (error) {
       session.flash(
@@ -254,8 +296,6 @@ export default class PriceWatchesController {
       )
       return response.redirect().back()
     }
-    const timezone = env.get('APP_TIMEZONE') ?? 'Europe/Warsaw'
-    const travelDate = DateTime.fromISO(payload.travelDate, { zone: timezone })
     let verifiedConnection: ConnectionResult | null = null
     if (provider === 'cd' || provider === 'flixbus') {
       const providerLabel = provider === 'flixbus' ? 'FlixBus' : 'ČD'
@@ -305,9 +345,7 @@ export default class PriceWatchesController {
       ? verifiedConnection.priceCents
       : (payload.priceCents ?? null)
     const checkIntervalMinutes = this.normalizeCheckInterval(payload.checkIntervalMinutes)
-    const journeyKey = provider === 'flixbus' ? verifiedConnection!.uuid : ''
-
-    if (!travelDate.isValid || (arrivalDate && !arrivalDate.isValid)) {
+    if (arrivalDate && !arrivalDate.isValid) {
       session.flash('error', 'Nieprawidłowa data podróży.')
       return response.redirect().back()
     }
@@ -334,7 +372,6 @@ export default class PriceWatchesController {
       targetPriceCurrency: 'PLN',
       notificationChannel,
       notificationRule,
-      notificationDestination: auth.user!.email,
       checkIntervalMinutes,
       nextCheckAt: DateTime.utc(),
       lastNotifiedAt: null,
@@ -352,33 +389,20 @@ export default class PriceWatchesController {
     }
 
     const result = await db.transaction(async (trx) => {
-      await User.query({ client: trx }).where('id', auth.user!.id).forUpdate().firstOrFail()
-      const existing = await PriceWatch.query({ client: trx })
-        .where('userId', auth.user!.id)
-        .where('provider', provider)
-        .where('origin', payload.origin)
-        .where('destination', payload.destination)
-        .where('travelDate', travelDate.toISODate()!)
-        .where('departureTime', payload.departureTime)
-        .where('journeyKey', journeyKey)
-        .first()
-
-      if (!existing) {
-        const watchCount = await PriceWatch.query({ client: trx })
-          .where('userId', auth.user!.id)
-          .count('* as total')
-          .firstOrFail()
-          .then((row) => Number(row.$extras.total))
-        if (watchCount >= env.get('PRICE_WATCH_MAX_PER_USER')) {
-          return { watch: null, updated: false }
-        }
+      const currentUser = await User.query({ client: trx })
+        .where('id', user.id)
+        .forUpdate()
+        .firstOrFail()
+      const existing = await existingWatch(trx)
+      if (!existing && (await atLimit(trx))) {
+        return { watch: null, updated: false }
       }
 
       const storedPrice = existing?.lastPriceCents ?? null
       let watch: PriceWatch
       if (existing) {
         const { baselinePriceCents, lowestPriceCents } = existing
-        existing.merge(attributes)
+        existing.merge({ ...attributes, notificationDestination: currentUser.email })
         if (provider === 'flixbus') {
           existing.baselinePriceCents = baselinePriceCents ?? priceCents
           existing.lastPriceCents = priceCents ?? storedPrice
@@ -392,12 +416,13 @@ export default class PriceWatchesController {
       } else {
         watch = await PriceWatch.create(
           {
-            userId: auth.user!.id,
+            userId: user.id,
             origin: payload.origin,
             destination: payload.destination,
             travelDate,
             departureTime: payload.departureTime,
             ...attributes,
+            notificationDestination: currentUser.email,
           },
           { client: trx }
         )
@@ -418,10 +443,7 @@ export default class PriceWatchesController {
     })
 
     if (!result.watch) {
-      session.flash(
-        'error',
-        `Osiągnięto limit ${env.get('PRICE_WATCH_MAX_PER_USER')} obserwowanych połączeń.`
-      )
+      session.flash('error', limitMessage)
       return response.redirect().back()
     }
 

@@ -2,7 +2,11 @@ import PriceObservation from '#models/price_observation'
 import PriceWatch from '#models/price_watch'
 import PasswordResetToken from '#models/password_reset_token'
 import User from '#models/user'
-import { EMAIL_VERIFICATION_SESSION_KEY } from '#services/email_verification_service'
+import EmailVerificationService, {
+  EMAIL_VERIFICATION_SESSION_KEY,
+  EmailVerificationDeliveryError,
+} from '#services/email_verification_service'
+import NotificationService from '#services/notification_service'
 import PasswordResetService from '#services/password_reset_service'
 import testUtils from '@adonisjs/core/services/test_utils'
 import mail from '@adonisjs/mail/services/main'
@@ -206,6 +210,98 @@ test.group('Account management', (group) => {
     assert.lengthOf(await PasswordResetToken.query().where('userId', user.id), 0)
     await new PasswordResetService().request('new-address@example.test')
     assert.lengthOf(await PasswordResetToken.query().where('userId', user.id), 1)
+  })
+
+  test('keeps the newest email challenge when an earlier delivery fails', async ({ assert }) => {
+    const fakeMailer = mail.fake()
+    const user = await User.create({
+      email: 'current@example.test',
+      password: 'Qa-Test-2026!',
+      emailVerifiedAt: DateTime.utc(),
+    })
+    const firstEmail = 'first-change@example.test'
+    const secondEmail = 'second-change@example.test'
+    const firstSent = Promise.withResolvers<string>()
+    const finishFirstDelivery = Promise.withResolvers<void>()
+    const originalSend = NotificationService.prototype.sendEmailVerification
+    NotificationService.prototype.sendEmailVerification = async function (to, code, ...args) {
+      if (to === firstEmail) {
+        firstSent.resolve(code)
+        await finishFirstDelivery.promise
+        return { delivered: false, reason: 'Przerwana wysyłka testowa.' }
+      }
+      return originalSend.call(this, to, code, ...args)
+    }
+
+    const service = new EmailVerificationService()
+    const first = service.issueCode(user, { pendingEmail: firstEmail })
+    const reportedFailure = assert.rejects(() => first, EmailVerificationDeliveryError)
+    try {
+      const firstCode = await Promise.race([
+        firstSent.promise,
+        first.then(() => {
+          throw new Error('Nie rozpoczęto pierwszej wysyłki testowej')
+        }),
+      ])
+      const firstSnapshot = await User.findOrFail(user.id)
+      assert.equal(firstSnapshot.pendingEmail, firstEmail)
+      const second = await service.issueCode(firstSnapshot, { pendingEmail: secondEmail })
+      assert.equal(second.status, 'sent')
+      const secondSnapshot = await User.findOrFail(user.id)
+      assert.equal(secondSnapshot.pendingEmail, secondEmail)
+      assert.equal(await service.verifyCode(firstSnapshot, firstCode), 'expired')
+      const stale = await service.issueCode(firstSnapshot)
+      assert.equal(stale.status, 'stale')
+
+      finishFirstDelivery.resolve()
+      await reportedFailure
+      await user.refresh()
+      assert.equal(user.emailVerificationCodeHash, secondSnapshot.emailVerificationCodeHash)
+      const message = fakeMailer.messages.sent()[0]
+      message.assertTo(secondEmail)
+      const secondCode = String(message.nodeMailerMessage.text).match(/\b\d{6}\b/)![0]
+      assert.equal(await service.verifyCode(user, secondCode), 'email_changed')
+      assert.equal(user.email, secondEmail)
+      assert.equal(await service.verifyCode(secondSnapshot, secondCode), 'expired')
+    } finally {
+      finishFirstDelivery.resolve()
+      NotificationService.prototype.sendEmailVerification = originalSend
+      await reportedFailure
+    }
+  })
+
+  test('lets another account request an address whose previous challenge has expired', async ({
+    assert,
+  }) => {
+    const fakeMailer = mail.fake()
+    const pendingEmail = 'expired-change@example.test'
+    const previous = await User.create({
+      email: 'previous-requester@example.test',
+      password: 'Qa-Test-2026!',
+      emailVerifiedAt: DateTime.utc(),
+      pendingEmail,
+      emailVerificationExpiresAt: DateTime.now().minus({ minutes: 1 }),
+    })
+    const requester = await User.create({
+      email: 'new-requester@example.test',
+      password: 'Qa-Test-2026!',
+      emailVerifiedAt: DateTime.utc(),
+    })
+    const service = new EmailVerificationService()
+    const challenge = await service.issueCode(requester, { pendingEmail })
+    assert.equal(challenge.status, 'sent')
+    await previous.refresh()
+    assert.isNull(previous.pendingEmail)
+    assert.equal(previous.email, 'previous-requester@example.test')
+
+    const message = fakeMailer.messages.sent()[0]
+    const code = String(message.nodeMailerMessage.text).match(/\b\d{6}\b/)![0]
+    const wrongCode = code === '000000' ? '000001' : '000000'
+    await requester.refresh()
+    assert.equal(await service.verifyCode(requester, wrongCode), 'invalid')
+    await requester.refresh()
+    assert.equal(requester.emailVerificationAttempts, 1)
+    assert.equal(await service.verifyCode(requester, code), 'email_changed')
   })
 
   test('changes the password only with the current one and invalidates reset links', async ({

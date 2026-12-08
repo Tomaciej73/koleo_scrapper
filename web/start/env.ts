@@ -71,6 +71,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   RATE_LIMIT_LOGIN_FAILURES: Env.schema.number(),
   RATE_LIMIT_OTP_REQUESTS: Env.schema.number(),
   RATE_LIMIT_SEARCH_REQUESTS: Env.schema.number(),
+  RATE_LIMIT_WATCH_STORE_REQUESTS: Env.schema.number.optional(),
+  RATE_LIMIT_WATCH_STORE_PROVIDER_REQUESTS: Env.schema.number.optional(),
   RATE_LIMIT_CHECK_NOW_REQUESTS: Env.schema.number(),
   RATE_LIMIT_PASSWORD_RESET_REQUESTS: Env.schema.number(),
   RATE_LIMIT_CSP_REPORT_REQUESTS: Env.schema.number(),

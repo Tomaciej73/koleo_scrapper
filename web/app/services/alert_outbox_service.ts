@@ -4,6 +4,7 @@ import User from '#models/user'
 import NotificationService, { type PriceAlertReason } from '#services/notification_service'
 import env from '#start/env'
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import logger from '@adonisjs/core/services/logger'
 import { randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
@@ -24,7 +25,11 @@ export default class AlertOutboxService {
     previousPriceCents: number,
     currentPriceCents: number,
     idempotencyEvent?: string,
-    options: { czkRate?: CzkExchangeRate | null; reason?: PriceAlertReason } = {}
+    options: {
+      czkRate?: CzkExchangeRate | null
+      reason?: PriceAlertReason
+      trx?: TransactionClientContract
+    } = {}
   ): Promise<EnqueueResult> {
     const idempotencyKey = idempotencyEvent
       ? `price-watch:${watch.id}:${idempotencyEvent}`
@@ -43,29 +48,38 @@ export default class AlertOutboxService {
       options.reason
     )
 
-    return this.enqueue(watch, {
-      idempotencyKey,
-      alertType: 'price',
-      previousPriceCents,
-      priceCents: currentPriceCents,
-      ...message,
-    })
+    return this.enqueue(
+      watch,
+      {
+        idempotencyKey,
+        alertType: 'price',
+        previousPriceCents,
+        priceCents: currentPriceCents,
+        ...message,
+      },
+      options.trx
+    )
   }
 
   async enqueueAvailabilityAlert(
     watch: PriceWatch,
     priceCents: number | null,
     eventId: string,
-    czkRate: CzkExchangeRate | null = null
+    czkRate: CzkExchangeRate | null = null,
+    trx?: TransactionClientContract
   ): Promise<EnqueueResult> {
     const message = new NotificationService().buildTicketAvailability(watch, priceCents, czkRate)
-    return this.enqueue(watch, {
-      idempotencyKey: `price-watch:${watch.id}:availability:${eventId}`,
-      alertType: 'availability',
-      previousPriceCents: null,
-      priceCents,
-      ...message,
-    })
+    return this.enqueue(
+      watch,
+      {
+        idempotencyKey: `price-watch:${watch.id}:availability:${eventId}`,
+        alertType: 'availability',
+        previousPriceCents: null,
+        priceCents,
+        ...message,
+      },
+      trx
+    )
   }
 
   private async enqueue(
@@ -77,11 +91,12 @@ export default class AlertOutboxService {
       priceCents: number | null
       subject: string
       content: string
-    }
+    },
+    transaction?: TransactionClientContract
   ): Promise<EnqueueResult> {
     const timezone = env.get('APP_TIMEZONE') ?? 'Europe/Warsaw'
     const dayStart = DateTime.now().setZone(timezone).startOf('day').toUTC()
-    return db.transaction(async (trx) => {
+    const insert = async (trx: TransactionClientContract): Promise<EnqueueResult> => {
       const user = await User.query({ client: trx })
         .where('id', watch.userId)
         .forUpdate()
@@ -142,7 +157,8 @@ export default class AlertOutboxService {
         )
       }
       return 'queued'
-    })
+    }
+    return transaction ? insert(transaction) : db.transaction(insert)
   }
 
   async processPending(userId?: number): Promise<OutboxProcessingSummary> {
