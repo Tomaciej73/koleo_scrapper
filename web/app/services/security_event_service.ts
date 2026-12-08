@@ -33,16 +33,16 @@ export default class SecurityEventService {
   static journeyForLog(
     input: {
       origin: string
-      originStationId: number
+      originStationId: number | string
       destination: string
-      destinationStationId: number
+      destinationStationId: number | string
       travelDate: string
       departureTime?: string
       onlyDirect: boolean
     },
     includePersonalData: boolean
   ) {
-    const station = (name: string, id: number) =>
+    const station = (name: string, id: number | string) =>
       includePersonalData ? `${JSON.stringify(this.safeText(name, 120))} (#${id})` : `#${id}`
 
     return `${station(input.origin, input.originStationId)} → ${station(input.destination, input.destinationStationId)}, ${input.travelDate} ${input.departureTime ?? 'dowolna godzina'}, bez przesiadek: ${input.onlyDirect ? 'tak' : 'nie'}`

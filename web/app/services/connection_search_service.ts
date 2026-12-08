@@ -13,16 +13,19 @@ import {
 import type Koleo from 'open-koleo'
 import { DateTime } from 'luxon'
 import CdPublicService from '#services/cd_public_service'
+import FlixBusService from '#services/flixbus_service'
 
-export type PriceProviderName = 'demo' | 'koleo' | 'cd'
+export const priceProviders = ['demo', 'koleo', 'cd', 'flixbus'] as const
+export type PriceProviderName = (typeof priceProviders)[number]
+export type JourneyStationId = number | string
 export type TicketAvailability = 'available' | 'unavailable' | 'unknown'
 
 export interface ConnectionSearchInput {
   provider?: PriceProviderName
   origin: string
-  originStationId: number
+  originStationId: JourneyStationId
   destination: string
-  destinationStationId: number
+  destinationStationId: JourneyStationId
   travelDate: string
   departureTime?: string
   onlyDirect: boolean
@@ -45,6 +48,8 @@ export interface ConnectionResult {
   ticketAvailability: TicketAvailability
   availabilityMessage: string | null
   provider: PriceProviderName
+  serviceFeeCents?: number | null
+  scheduledDepartureAt?: DateTime
 }
 
 export type ConnectionMetadata = Omit<
@@ -73,6 +78,7 @@ export function resolvePriceProvider(requested?: PriceProviderName): PriceProvid
   const configured = env.get('PRICE_PROVIDER') ?? 'demo'
   if (!requested || requested === configured) return configured
   if (requested === 'cd' && env.get('CD_ENABLED')) return 'cd'
+  if (requested === 'flixbus' && FlixBusService.configured()) return 'flixbus'
   if (requested === 'koleo' && configured === 'koleo') return 'koleo'
   throw new ConnectionSearchError('Wybrane źródło cen nie jest włączone.', 'providerUnavailable')
 }
@@ -123,6 +129,7 @@ export function normalizeKoleoSearchResponse(
 export default class ConnectionSearchService {
   readonly provider: PriceProviderName
   private readonly cd = new CdPublicService()
+  private readonly flixBus = new FlixBusService()
   private readonly watchedConnections = new Map<string, Promise<KoleoConnection[]>>()
   private readonly watchedPrices = new Map<string, Promise<KoleoPrice>>()
 
@@ -132,6 +139,7 @@ export default class ConnectionSearchService {
 
   async search(input: ConnectionSearchInput): Promise<ConnectionResult[]> {
     if (this.provider === 'cd') return this.cd.search(input)
+    if (this.provider === 'flixbus') return this.flixBus.search(input)
     if (this.provider === 'koleo') {
       return this.withKoleoMonitoring(() => this.searchKoleo(input))
     }
@@ -145,7 +153,8 @@ export default class ConnectionSearchService {
   ): Promise<WatchedConnectionResult> {
     if (this.provider === 'cd') return this.cd.searchForWatch(input, select)
     if (this.provider !== 'koleo') {
-      const results = await this.search(input)
+      const results =
+        this.provider === 'flixbus' ? await this.flixBus.trips(input) : await this.search(input)
       const uuid = select(results)
       return {
         connection: results.find((result) => result.uuid === uuid) ?? null,
@@ -270,6 +279,12 @@ export default class ConnectionSearchService {
   }
 
   private async findKoleoConnections(client: Koleo, input: ConnectionSearchInput) {
+    if (
+      typeof input.originStationId !== 'number' ||
+      typeof input.destinationStationId !== 'number'
+    ) {
+      throw new ConnectionSearchError('Wybierz stacje KOLEO z podpowiedzi.', 'invalidStationIds')
+    }
     const departureTime = input.departureTime ?? '00:00'
     const response = await client.connections.findConnectionByStationIds(
       input.originStationId,

@@ -96,7 +96,7 @@
           <article class="watch-card">
             <div class="watch-card__status">
               <div class="watch-card__status-badges">
-                <span class="status-pill status-pill--muted">{{ watch.provider === 'cd' ? 'ČD · CZK' : watch.provider === 'demo' ? 'Demo' : 'KOLEO · PLN' }}</span>
+                <span class="status-pill status-pill--muted">{{ watch.provider === 'cd' ? 'ČD · CZK' : watch.provider === 'flixbus' ? 'FlixBus · PLN' : watch.provider === 'demo' ? 'Demo' : 'KOLEO · PLN' }}</span>
                 <span
                   class="status-pill {{ watch.status === 'active' ? 'status-pill--ok' : 'status-pill--muted' }}"
                 >
@@ -153,7 +153,7 @@
             </div>
 
             <div class="watch-card__train">
-              @svg('lucide:train', { width: 15, height: 15 })
+              @svg(watch.provider === 'flixbus' ? 'lucide:bus' : 'lucide:train', { width: 15, height: 15 })
               {{ watch.trainName || 'Połączenie kolejowe' }}
             </div>
             @if(watch.lastAvailabilityMessage)

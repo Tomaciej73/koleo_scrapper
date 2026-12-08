@@ -183,8 +183,10 @@ export class PriceWatchSchema extends BaseModel {
     'createdAt',
     'departureTime',
     'destination',
+    'destinationProviderStationId',
     'destinationStationId',
     'id',
+    'journeyKey',
     'lastAvailabilityMessage',
     'lastCheckedAt',
     'lastErrorAt',
@@ -202,10 +204,12 @@ export class PriceWatchSchema extends BaseModel {
     'notificationRule',
     'notificationDestination',
     'origin',
+    'originProviderStationId',
     'originStationId',
     'processingStartedAt',
     'processingToken',
     'provider',
+    'scheduledDepartureAt',
     'status',
     'targetPriceCents',
     'targetPriceCurrency',
@@ -236,9 +240,13 @@ export class PriceWatchSchema extends BaseModel {
   @column()
   declare destination: string
   @column()
+  declare destinationProviderStationId: string | null
+  @column()
   declare destinationStationId: number | null
   @column({ isPrimary: true })
   declare id: number
+  @column()
+  declare journeyKey: string
   @column()
   declare lastAvailabilityMessage: string | null
   @column.dateTime()
@@ -274,6 +282,8 @@ export class PriceWatchSchema extends BaseModel {
   @column()
   declare origin: string
   @column()
+  declare originProviderStationId: string | null
+  @column()
   declare originStationId: number | null
   @column.dateTime()
   declare processingStartedAt: DateTime | null
@@ -281,6 +291,8 @@ export class PriceWatchSchema extends BaseModel {
   declare processingToken: string | null
   @column()
   declare provider: string
+  @column.dateTime()
+  declare scheduledDepartureAt: DateTime | null
   @column()
   declare status: string
   @column()

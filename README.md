@@ -138,9 +138,9 @@ danych pasażerów użytkownika.
 
 W `.env_conf` ustaw `CD_ENABLED=true` oraz `CD_WEB_BASE_URL`,
 `CD_STATION_AUTOCOMPLETE_URL`, `CD_STATION_COMBINATION` i
-`CD_STATION_LANGUAGE` według `web/.env.example`. Przy `PRICE_PROVIDER=koleo`
-formularz pokaże dwa źródła; `PRICE_PROVIDER=demo` zachowuje bezpieczny tryb
-domyślny. Skonfiguruj też `CD_REQUEST_TIMEOUT_MS` i `CD_WEB_MAX_REDIRECTS`.
+`CD_STATION_LANGUAGE` według `web/.env.example`. Wybranie `PRICE_PROVIDER=koleo`
+ustawia KOLEO jako źródło domyślne. Skonfiguruj też `CD_REQUEST_TIMEOUT_MS` i
+`CD_WEB_MAX_REDIRECTS`.
 W Dockerze te ustawienia pozostają w montowanym `.env_conf`; nie wpisuj ich do
 obrazu. Po wdrożeniu uruchom migrację i odtwórz kontenery WWW i workera.
 
@@ -245,6 +245,21 @@ W panelu wyszukaj ČD: „Brno hl.n.” → „Wrocław Główny”, wybierz sta
 otwórz wynik z ceną CZK i sprawdź kwotę PLN oraz datę kursu NBP. Dodaj
 testową obserwację i zweryfikuj worker oraz e-mail po rzeczywistej zmianie ceny.
 Nie używaj `docker compose down -v` - usunęłoby wolumen z bazą.
+
+### Publiczne ceny FlixBus
+
+W `.env_conf` ustaw wartości z `web/.env.example` dla
+`FLIXBUS_SEARCH_URL`, `FLIXBUS_STATIONS_URL` i `FLIXBUS_REQUEST_TIMEOUT_MS`.
+Ustaw `FLIXBUS_ENABLED=true` po uzyskaniu zgody na automatyczny dostęp.
+Po migracji bazy i odtworzeniu kontenerów `web` i `worker` wybierz
+„FlixBus · PLN” w wyszukiwarce, wpisz miasta i wybierz konkretne przystanki.
+
+Źródłem jest publiczna wyszukiwarka FlixBusa. Integracja nie wymaga klucza
+API, logowania ani otwierania koszyka. Dla jednego dorosłego zapisuje
+w historii i porównuje z progiem w PLN cenę zawierającą opłatę za obsługę,
+o ile wyszukiwarka zwróci pełną kwotę. Dodatkowe usługi, takie jak wybór
+miejsca, mogą zmienić cenę przy zakupie. Obserwacja sprawdza zapamiętany kurs,
+a powiadomienia używają tych samych reguł i kanałów co pozostałe źródła.
 
 ## Powiadomienia
 

@@ -14,6 +14,7 @@ import { DateTime } from 'luxon'
 import SecurityEventService from '#services/security_event_service'
 import NbpExchangeRateService from '#services/nbp_exchange_rate_service'
 import SmsGatewayService from '#services/sms_gateway_service'
+import FlixBusService from '#services/flixbus_service'
 
 export default class SearchController {
   async index({ view, auth }: HttpContext) {
@@ -25,6 +26,7 @@ export default class SearchController {
       providerMode: env.get('PRICE_PROVIDER') ?? 'demo',
       koleoEnabled: (env.get('PRICE_PROVIDER') ?? 'demo') === 'koleo',
       cdEnabled: env.get('CD_ENABLED') ?? false,
+      flixBusEnabled: FlixBusService.configured(),
       alertsEnabled: env.get('ALERTS_ENABLED') ?? false,
       stationSearchMinLength: env.get('STATION_SEARCH_MIN_LENGTH') ?? 2,
       defaultCheckInterval: env.get('ALERT_CHECK_INTERVAL_MINUTES') ?? 15,
@@ -57,6 +59,7 @@ export default class SearchController {
         providerMode: env.get('PRICE_PROVIDER') ?? 'demo',
         koleoEnabled: (env.get('PRICE_PROVIDER') ?? 'demo') === 'koleo',
         cdEnabled: env.get('CD_ENABLED') ?? false,
+        flixBusEnabled: FlixBusService.configured(),
         alertsEnabled: env.get('ALERTS_ENABLED') ?? false,
         stationSearchMinLength: env.get('STATION_SEARCH_MIN_LENGTH') ?? 2,
         defaultCheckInterval: env.get('ALERT_CHECK_INTERVAL_MINUTES') ?? 15,
@@ -134,6 +137,7 @@ export default class SearchController {
         providerMode: service.provider,
         koleoEnabled: (env.get('PRICE_PROVIDER') ?? 'demo') === 'koleo',
         cdEnabled: env.get('CD_ENABLED') ?? false,
+        flixBusEnabled: FlixBusService.configured(),
         alertsEnabled: env.get('ALERTS_ENABLED') ?? false,
         stationSearchMinLength: env.get('STATION_SEARCH_MIN_LENGTH') ?? 2,
         defaultCheckInterval: env.get('ALERT_CHECK_INTERVAL_MINUTES') ?? 15,
@@ -185,6 +189,7 @@ export default class SearchController {
         providerMode: service.provider,
         koleoEnabled: (env.get('PRICE_PROVIDER') ?? 'demo') === 'koleo',
         cdEnabled: env.get('CD_ENABLED') ?? false,
+        flixBusEnabled: FlixBusService.configured(),
         alertsEnabled: env.get('ALERTS_ENABLED') ?? false,
         stationSearchMinLength: env.get('STATION_SEARCH_MIN_LENGTH') ?? 2,
         defaultCheckInterval: env.get('ALERT_CHECK_INTERVAL_MINUTES') ?? 15,

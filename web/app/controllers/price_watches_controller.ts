@@ -257,7 +257,8 @@ export default class PriceWatchesController {
     const timezone = env.get('APP_TIMEZONE') ?? 'Europe/Warsaw'
     const travelDate = DateTime.fromISO(payload.travelDate, { zone: timezone })
     let verifiedConnection: ConnectionResult | null = null
-    if (provider === 'cd') {
+    if (provider === 'cd' || provider === 'flixbus') {
+      const providerLabel = provider === 'flixbus' ? 'FlixBus' : 'ČD'
       try {
         const result = await new ConnectionSearchService(provider).searchForWatch(
           {
@@ -273,8 +274,17 @@ export default class PriceWatchesController {
           (connections) => connections.find((row) => row.uuid === payload.connectionUuid)?.uuid
         )
         verifiedConnection = result.connection
-        if (!verifiedConnection) {
-          session.flash('error', 'Nie znaleziono wybranego kursu ČD. Wyszukaj go ponownie.')
+        if (
+          !verifiedConnection ||
+          (provider === 'flixbus' &&
+            (verifiedConnection.departure !== payload.departureTime ||
+              !verifiedConnection.scheduledDepartureAt ||
+              verifiedConnection.scheduledDepartureAt <= DateTime.utc()))
+        ) {
+          session.flash(
+            'error',
+            `Nie znaleziono wybranego kursu ${providerLabel}. Wyszukaj go ponownie.`
+          )
           return response.redirect().back()
         }
       } catch (error) {
@@ -282,7 +292,7 @@ export default class PriceWatchesController {
           'error',
           error instanceof ConnectionSearchError
             ? error.message
-            : 'Nie udało się sprawdzić kursu ČD.'
+            : `Nie udało się sprawdzić kursu ${providerLabel}.`
         )
         return response.redirect().back()
       }
@@ -291,9 +301,11 @@ export default class PriceWatchesController {
     const arrivalDate = arrivalDateValue
       ? DateTime.fromISO(arrivalDateValue, { zone: timezone })
       : null
-    const priceCents =
-      provider === 'cd' ? verifiedConnection!.priceCents : (payload.priceCents ?? null)
+    const priceCents = verifiedConnection
+      ? verifiedConnection.priceCents
+      : (payload.priceCents ?? null)
     const checkIntervalMinutes = this.normalizeCheckInterval(payload.checkIntervalMinutes)
+    const journeyKey = provider === 'flixbus' ? verifiedConnection!.uuid : ''
 
     if (!travelDate.isValid || (arrivalDate && !arrivalDate.isValid)) {
       session.flash('error', 'Nieprawidłowa data podróży.')
@@ -302,8 +314,15 @@ export default class PriceWatchesController {
 
     const attributes = {
       provider,
-      originStationId: payload.originStationId,
-      destinationStationId: payload.destinationStationId,
+      originStationId: typeof payload.originStationId === 'number' ? payload.originStationId : null,
+      destinationStationId:
+        typeof payload.destinationStationId === 'number' ? payload.destinationStationId : null,
+      originProviderStationId:
+        typeof payload.originStationId === 'string' ? payload.originStationId : null,
+      destinationProviderStationId:
+        typeof payload.destinationStationId === 'string' ? payload.destinationStationId : null,
+      scheduledDepartureAt: verifiedConnection?.scheduledDepartureAt ?? null,
+      journeyKey,
       arrivalTime: verifiedConnection?.arrival ?? payload.arrivalTime ?? null,
       arrivalDate,
       connectionUuid: verifiedConnection?.uuid ?? payload.connectionUuid ?? null,
@@ -341,6 +360,7 @@ export default class PriceWatchesController {
         .where('destination', payload.destination)
         .where('travelDate', travelDate.toISODate()!)
         .where('departureTime', payload.departureTime)
+        .where('journeyKey', journeyKey)
         .first()
 
       if (!existing) {
@@ -357,7 +377,16 @@ export default class PriceWatchesController {
       const storedPrice = existing?.lastPriceCents ?? null
       let watch: PriceWatch
       if (existing) {
+        const { baselinePriceCents, lowestPriceCents } = existing
         existing.merge(attributes)
+        if (provider === 'flixbus') {
+          existing.baselinePriceCents = baselinePriceCents ?? priceCents
+          existing.lastPriceCents = priceCents ?? storedPrice
+          existing.lowestPriceCents =
+            lowestPriceCents === null
+              ? priceCents
+              : Math.min(lowestPriceCents, priceCents ?? lowestPriceCents)
+        }
         await existing.save()
         watch = existing
       } else {

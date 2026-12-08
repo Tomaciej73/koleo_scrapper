@@ -298,7 +298,11 @@ export default class NotificationService {
               ? `Cena połączenia ${watch.origin} → ${watch.destination} wzrosła z ${previous} do ${current}.`
               : `Cena połączenia ${watch.origin} → ${watch.destination} wynosi ${current} i spełnia ustawiony próg.`,
       `Wyjazd: ${watch.travelDate.toISODate()} o ${watch.departureTime}.`,
-      watch.trainName ? `Pociąg: ${watch.trainName}.` : null,
+      watch.provider === 'flixbus'
+        ? 'FlixBus - cena z opłatą za obsługę dla jednego dorosłego.'
+        : watch.trainName
+          ? `Pociąg: ${watch.trainName}.`
+          : null,
       watch.provider === 'cd'
         ? czkRate
           ? `Przeliczenie PLN jest orientacyjne (kurs średni NBP z ${czkRate.effectiveDate}); cena ČD jest w CZK, a próg alertu w ${watch.targetPriceCurrency}.`
@@ -324,7 +328,11 @@ export default class NotificationService {
           ? 'Dostawca nie podał aktualnej ceny. Sprawdź ją przed zakupem.'
           : `Aktualna cena: ${formatPriceWithConversion(priceCents, watch.provider, czkRate)}.`,
         `Wyjazd: ${watch.travelDate.toISODate()} o ${watch.departureTime}.`,
-        watch.trainName ? `Pociąg: ${watch.trainName}.` : null,
+        watch.provider === 'flixbus'
+          ? 'FlixBus - podana cena obejmuje opłatę za obsługę dla jednego dorosłego.'
+          : watch.trainName
+            ? `Pociąg: ${watch.trainName}.`
+            : null,
         'Dostępność zakupu nie oznacza gwarancji miejsca siedzącego.',
       ]
         .filter(Boolean)

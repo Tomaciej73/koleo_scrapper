@@ -64,6 +64,9 @@
               @if(cdEnabled)
                 <option value="cd" {{ search && search.provider === 'cd' ? 'selected' : '' }}>ČD · CZK</option>
               @end
+              @if(flixBusEnabled)
+                <option value="flixbus" {{ search && search.provider === 'flixbus' ? 'selected' : '' }}>FlixBus · PLN</option>
+              @end
             </select>
           </div>
         </label>
@@ -314,10 +317,13 @@
         </div>
         <p class="availability-disclaimer">
           @svg('lucide:info', { width: 14, height: 14 })
-          Cena pochodzi z publicznego wyszukiwania {{ search.provider === 'cd' ? 'ČD (CZK)' : 'KOLEO (PLN)' }} dla jednego pasażera bez
-          ulgi. Wybranie większej liczby
-          pasażerów lub ulg zmienia łączną kwotę. Status zakupu nie gwarantuje
-          konkretnego miejsca siedzącego.
+          @if(search.provider === 'flixbus')
+            Cena FlixBus z wyszukiwania obejmuje opłatę za obsługę dla jednego dorosłego. Dodatkowe usługi, takie jak wybór miejsca, mogą zmienić kwotę przy zakupie.
+          @else
+            Cena pochodzi z publicznego wyszukiwania {{ search.provider === 'cd' ? 'ČD (CZK)' : 'KOLEO (PLN)' }} dla jednego pasażera bez
+            ulgi. Wybranie większej liczby pasażerów lub ulg zmienia łączną kwotę. Status zakupu nie gwarantuje
+            konkretnego miejsca siedzącego.
+          @end
         </p>
         @if(search.provider === 'cd' && results.some((result) => result.priceCents !== null))
           <p class="availability-disclaimer">
@@ -383,7 +389,7 @@
 
                 <div class="connection-card__meta">
                   <span>
-                    @svg('lucide:train', { width: 15, height: 15 })
+                    @svg(connection.provider === 'flixbus' ? 'lucide:bus' : 'lucide:train', { width: 15, height: 15 })
                     {{ connection.trains }}
                   </span>
                   <span class="connection-card__transfers">
@@ -414,8 +420,11 @@
 
                 <div class="connection-card__action">
                   <div class="connection-price">
-                    <span>od</span>
+                    <span>{{ connection.provider === 'flixbus' ? 'Z opłatą za obsługę' : 'od' }}</span>
                     <strong>{{ formatPriceWithConversion(connection.priceCents, connection.provider, czkRate ?? null) }}</strong>
+                    @if(connection.serviceFeeCents !== null && connection.serviceFeeCents !== undefined)
+                      <small>W tym opłata {{ formatPrice(connection.serviceFeeCents, connection.provider) }}</small>
+                    @end
                     @if(connection.availabilityMessage)
                       <small>
                         {{ connection.availabilityMessage }}

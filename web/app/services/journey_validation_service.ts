@@ -1,14 +1,15 @@
 import StationSearchService from '#services/station_search_service'
 import env from '#start/env'
 import { DateTime } from 'luxon'
-import type { PriceProviderName } from '#services/connection_search_service'
+import type { JourneyStationId, PriceProviderName } from '#services/connection_search_service'
+import { flixBusStationIdPattern } from '#services/flixbus_service'
 
 export interface JourneySelection {
   provider?: PriceProviderName
   origin: string
-  originStationId: number
+  originStationId: JourneyStationId
   destination: string
-  destinationStationId: number
+  destinationStationId: JourneyStationId
   travelDate: string
   departureTime?: string
 }
@@ -39,7 +40,7 @@ export default class JourneyValidationService {
       )
     }
 
-    if (input.departureTime !== undefined) {
+    if (input.departureTime !== undefined && input.provider !== 'flixbus') {
       const departure = DateTime.fromFormat(
         `${input.travelDate} ${input.departureTime}`,
         'yyyy-MM-dd HH:mm',
@@ -64,6 +65,14 @@ export default class JourneyValidationService {
     }
 
     const stations = new StationSearchService(input.provider)
+    if (
+      input.provider === 'flixbus' &&
+      [input.originStationId, input.destinationStationId].some(
+        (id) => typeof id !== 'string' || !flixBusStationIdPattern.test(id)
+      )
+    ) {
+      throw new JourneyValidationError('Wybierz przystanki FlixBus z listy podpowiedzi.')
+    }
     await Promise.all([
       this.validateStation(stations, input.origin, input.originStationId, 'początkową'),
       this.validateStation(stations, input.destination, input.destinationStationId, 'końcową'),
@@ -73,10 +82,13 @@ export default class JourneyValidationService {
   private async validateStation(
     service: StationSearchService,
     name: string,
-    stationId: number,
+    stationId: JourneyStationId,
     label: string
   ) {
-    const matches = await service.search(name)
+    const matches = await service.search(
+      name,
+      typeof stationId === 'string' ? stationId : undefined
+    )
     const exact = matches.some(
       (station) => station.id === stationId && this.normalize(station.name) === this.normalize(name)
     )

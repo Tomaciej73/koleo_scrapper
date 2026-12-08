@@ -1,14 +1,24 @@
 import vine from '@vinejs/vine'
+import { priceProviders } from '#services/connection_search_service'
+import { flixBusStationIdPattern } from '#services/flixbus_service'
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
+const stationId = () =>
+  vine.union([
+    vine.union.if(
+      (value) => typeof value === 'string' && flixBusStationIdPattern.test(value),
+      vine.string().toLowerCase()
+    ),
+    vine.union.else(vine.number().withoutDecimals().positive()),
+  ])
 
 export const connectionSearchValidator = vine.create({
-  provider: vine.enum(['demo', 'koleo', 'cd'] as const).optional(),
+  provider: vine.enum(priceProviders).optional(),
   origin: vine.string().trim().minLength(2).maxLength(120),
-  originStationId: vine.number().withoutDecimals().positive(),
+  originStationId: stationId(),
   destination: vine.string().trim().minLength(2).maxLength(120),
-  destinationStationId: vine.number().withoutDecimals().positive(),
+  destinationStationId: stationId(),
   travelDate: vine.string().regex(datePattern),
   departureTime: vine.string().regex(timePattern).optional(),
   onlyDirect: vine.boolean().optional(),
@@ -19,11 +29,11 @@ export const priceWatchValidator = vine.create({
   notificationRule: vine
     .enum(['all_changes', 'drops_only', 'target_only', 'availability'] as const)
     .optional(),
-  provider: vine.enum(['demo', 'koleo', 'cd'] as const).optional(),
+  provider: vine.enum(priceProviders).optional(),
   origin: vine.string().trim().minLength(2).maxLength(120),
-  originStationId: vine.number().withoutDecimals().positive(),
+  originStationId: stationId(),
   destination: vine.string().trim().minLength(2).maxLength(120),
-  destinationStationId: vine.number().withoutDecimals().positive(),
+  destinationStationId: stationId(),
   travelDate: vine.string().regex(datePattern),
   departureTime: vine.string().regex(timePattern),
   arrivalTime: vine.string().regex(timePattern).optional(),

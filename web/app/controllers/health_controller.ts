@@ -1,5 +1,6 @@
 import WorkerHealthService from '#services/worker_health_service'
 import SmsGatewayService from '#services/sms_gateway_service'
+import FlixBusService from '#services/flixbus_service'
 import env from '#start/env'
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
@@ -31,8 +32,11 @@ export default class HealthController {
     return view.render('pages/service_status', {
       databaseAvailable,
       workerStatus,
-      providerMode: env.get('PRICE_PROVIDER') ?? 'demo',
-      cdEnabled: env.get('CD_ENABLED') ?? false,
+      priceSources: [
+        env.get('PRICE_PROVIDER') === 'koleo' ? 'KOLEO' : 'Tryb demo offline',
+        ...(env.get('CD_ENABLED') ? ['ČD'] : []),
+        ...(FlixBusService.configured() ? ['FlixBus'] : []),
+      ].join(', '),
       alertsEnabled: env.get('ALERTS_ENABLED') ?? false,
       mailEnabled: env.get('MAIL_ENABLED') ?? false,
       smsFeatureEnabled: SmsGatewayService.enabled(),

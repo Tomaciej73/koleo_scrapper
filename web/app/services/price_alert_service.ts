@@ -113,10 +113,11 @@ export default class PriceAlertService {
       let targetStateBeforeUnqueuedAlert: boolean | null | undefined
       try {
         const localNow = now.setZone(timezone)
-        const departureAt = DateTime.fromISO(
-          `${watch.travelDate.toISODate()}T${watch.departureTime}`,
-          { zone: timezone }
-        )
+        const departureAt =
+          watch.scheduledDepartureAt ??
+          DateTime.fromISO(`${watch.travelDate.toISODate()}T${watch.departureTime}`, {
+            zone: timezone,
+          })
 
         if (departureAt.isValid && departureAt <= localNow) {
           watch.status = 'expired'
@@ -129,14 +130,25 @@ export default class PriceAlertService {
         watch.lastCheckedAt = now
         watch.nextCheckAt = now.plus({ minutes: this.checkIntervalFor(watch) })
 
-        if (watch.originStationId === null || watch.destinationStationId === null) {
+        const watchProvider = watch.provider
+        const originStationId =
+          watchProvider === 'flixbus' ? watch.originProviderStationId : watch.originStationId
+        const destinationStationId =
+          watchProvider === 'flixbus'
+            ? watch.destinationProviderStationId
+            : watch.destinationStationId
+        if (originStationId === null || destinationStationId === null) {
           throw new ConnectionSearchError(
             'Obserwacja nie ma identyfikatorów stacji. Usuń ją i dodaj ponownie z listy podpowiedzi.'
           )
         }
 
-        const watchProvider = watch.provider
-        if (watchProvider !== 'demo' && watchProvider !== 'koleo' && watchProvider !== 'cd') {
+        if (
+          watchProvider !== 'demo' &&
+          watchProvider !== 'koleo' &&
+          watchProvider !== 'cd' &&
+          watchProvider !== 'flixbus'
+        ) {
           throw new ConnectionSearchError(
             'Nieznane źródło ceny obserwacji.',
             'invalidWatchProvider'
@@ -151,9 +163,9 @@ export default class PriceAlertService {
           {
             provider: watchProvider,
             origin: watch.origin,
-            originStationId: watch.originStationId,
+            originStationId,
             destination: watch.destination,
-            destinationStationId: watch.destinationStationId,
+            destinationStationId,
             travelDate: watch.travelDate.toISODate()!,
             departureTime: watch.departureTime,
             onlyDirect: false,
@@ -162,6 +174,7 @@ export default class PriceAlertService {
             const exactConnection = watch.connectionUuid
               ? results.find((result) => result.uuid === watch.connectionUuid)
               : undefined
+            if (watchProvider === 'flixbus') return exactConnection?.uuid
             return (exactConnection ?? this.findUniqueEquivalentConnection(watch, results))?.uuid
           }
         )
@@ -597,8 +610,8 @@ export default class PriceAlertService {
     return {
       watchId: watch.id,
       status: watch.status,
-      originStationId: watch.originStationId,
-      destinationStationId: watch.destinationStationId,
+      originStationId: watch.originProviderStationId ?? watch.originStationId,
+      destinationStationId: watch.destinationProviderStationId ?? watch.destinationStationId,
       travelDate: watch.travelDate.toISODate(),
       departureTime: watch.departureTime,
       connectionUuid: watch.connectionUuid,
