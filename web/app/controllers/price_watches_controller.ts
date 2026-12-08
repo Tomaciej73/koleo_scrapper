@@ -530,7 +530,7 @@ export default class PriceWatchesController {
       session.flash(
         'error',
         watch.status === 'connection_missing'
-          ? 'Nie można wznowić obserwacji bez dokładnie dopasowanego połączenia. Dodaj ją ponownie.'
+          ? 'Użyj „Sprawdź teraz”, aby ponownie wyszukać ten kurs i wznowić obserwację po dopasowaniu.'
           : 'Nie można wznowić obserwacji po odjeździe pociągu.'
       )
       return response.redirect().toRoute('price_watches.index')
@@ -575,8 +575,8 @@ export default class PriceWatchesController {
       'Zakończono ręczne sprawdzanie obserwowanych cen'
     )
     session.flash(
-      'success',
-      `Sprawdzone obserwacje: ${summary.checked}. Zmiany: ${summary.priceChanges} (spadki: ${summary.priceDrops}, wzrosty: ${summary.priceIncreases}), bez zmian: ${summary.unchanged}, alerty w kolejce: ${summary.alertsQueued}, wysłane: ${summary.delivered}, błędy: ${summary.errors}.`
+      summary.errors > 0 ? 'error' : 'success',
+      `Sprawdzone obserwacje: ${summary.checked}. Wznowione: ${summary.recovered}. Zmiany: ${summary.priceChanges} (spadki: ${summary.priceDrops}, wzrosty: ${summary.priceIncreases}), bez zmian: ${summary.unchanged}, alerty w kolejce: ${summary.alertsQueued}, wysłane: ${summary.delivered}, błędy: ${summary.errors}.`
     )
     return response.redirect().toRoute('price_watches.index')
   }

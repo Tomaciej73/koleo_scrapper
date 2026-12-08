@@ -345,8 +345,15 @@
                 @svg('lucide:timer-reset', { width: 16, height: 16 })
                 <span>
 
-                  Sprawdzanie co
-                  <strong>{{ watch.checkIntervalMinutes }} min</strong>
+                  @if(watch.status === 'connection_missing')
+                    Monitoring zatrzymany.
+                    @if(alertsEnabled)
+                      Użyj „Sprawdź teraz”, aby ponowić próbę.
+                    @end
+                  @else
+                    Sprawdzanie co
+                    <strong>{{ watch.checkIntervalMinutes }} min</strong>
+                  @end
                   @if(watch.status === 'active' && watch.nextCheckAt)
                     · następne około
                     {{

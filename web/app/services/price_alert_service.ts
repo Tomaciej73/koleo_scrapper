@@ -21,6 +21,7 @@ import { DateTime } from 'luxon'
 
 export interface AlertCheckSummary {
   checked: number
+  recovered: number
   priceChanges: number
   priceDrops: number
   priceIncreases: number
@@ -31,6 +32,7 @@ export interface AlertCheckSummary {
 }
 
 export type PriceCheckTrigger = 'worker' | 'manual' | 'command'
+const manuallyCheckableStatuses = ['active', 'connection_missing']
 
 interface ClaimedWatch {
   token: string
@@ -66,7 +68,7 @@ export default class PriceAlertService {
     const candidates = await PriceWatch.query()
       .select('id')
       .where('userId', userId)
-      .where('status', 'active')
+      .whereIn('status', manuallyCheckableStatuses)
       .orderBy('id', 'asc')
 
     return this.checkWatches(
@@ -85,6 +87,7 @@ export default class PriceAlertService {
   ): Promise<AlertCheckSummary> {
     const summary: AlertCheckSummary = {
       checked: 0,
+      recovered: 0,
       priceChanges: 0,
       priceDrops: 0,
       priceIncreases: 0,
@@ -127,8 +130,10 @@ export default class PriceAlertService {
         }
 
         summary.checked += 1
+        const wasMissing = watch.status === 'connection_missing'
+        const nextCheckAt = now.plus({ minutes: this.checkIntervalFor(watch) })
         watch.lastCheckedAt = now
-        watch.nextCheckAt = now.plus({ minutes: this.checkIntervalFor(watch) })
+        if (!wasMissing) watch.nextCheckAt = nextCheckAt
 
         const watchProvider = watch.provider
         const originStationId =
@@ -201,6 +206,10 @@ export default class PriceAlertService {
         }
 
         watch.connectionMissCount = 0
+        if (wasMissing) {
+          watch.status = 'active'
+          watch.nextCheckAt = nextCheckAt
+        }
         watch.arrivalTime = connection.arrival
         watch.arrivalDate = DateTime.fromISO(connection.arrivalDate, { zone: timezone })
         watch.trainName = connection.trains
@@ -223,6 +232,7 @@ export default class PriceAlertService {
           watch.lastErrorMessage = null
           watch.lastErrorAt = null
           await watch.save()
+          if (wasMissing) summary.recovered += 1
           if (notificationRule === 'availability' && watch.availabilityAlertEventId) {
             await this.queueAvailabilityAlert(outboxService, watch, null, summary, now)
           }
@@ -327,6 +337,7 @@ export default class PriceAlertService {
           watch.lastNbpTableNumber = czkRate.tableNumber
         }
         await watch.save()
+        if (wasMissing) summary.recovered += 1
 
         const observation =
           storedPrice === null ||
@@ -481,7 +492,7 @@ export default class PriceAlertService {
     const query = db
       .from('price_watches')
       .where('id', id)
-      .where('status', 'active')
+      .whereIn('status', requireDue ? ['active'] : manuallyCheckableStatuses)
       .where((lock) => {
         lock.whereNull('processing_token').orWhere('processing_started_at', '<=', staleAt.toSQL()!)
       })
@@ -548,11 +559,14 @@ export default class PriceAlertService {
     resultCount: number
   ) {
     const threshold = Math.max(1, env.get('ALERT_CONNECTION_MISSING_THRESHOLD'))
-    watch.connectionMissCount += 1
-    const thresholdReached = watch.connectionMissCount >= threshold
-    const message = thresholdReached
-      ? `Nie znaleziono jednoznacznie obserwowanego połączenia w ${threshold} kolejnych sprawdzeniach. Obserwacja została zatrzymana.`
-      : `Nie znaleziono jednoznacznie obserwowanego połączenia. Próba ${watch.connectionMissCount} z ${threshold}; obserwacja pozostaje aktywna.`
+    const alreadyMissing = watch.status === 'connection_missing'
+    if (!alreadyMissing) watch.connectionMissCount += 1
+    const thresholdReached = alreadyMissing || watch.connectionMissCount >= threshold
+    const message = alreadyMissing
+      ? 'Ponowne sprawdzenie nie odnalazło kursu. Obserwacja pozostaje zatrzymana.'
+      : thresholdReached
+        ? `Nie znaleziono jednoznacznie obserwowanego połączenia w ${threshold} kolejnych sprawdzeniach. Obserwacja została zatrzymana.`
+        : `Nie znaleziono jednoznacznie obserwowanego połączenia. Próba ${watch.connectionMissCount} z ${threshold}; obserwacja pozostaje aktywna.`
 
     if (thresholdReached) {
       watch.status = 'connection_missing'

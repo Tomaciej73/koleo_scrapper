@@ -752,6 +752,111 @@ test.group('Price watch flow', (group) => {
     assert.lengthOf(fakeMailer.messages.sent(), 0)
   })
 
+  test('manually retries a missing course and restores its schedule only after a match', async ({
+    client,
+    assert,
+  }) => {
+    const user = await User.create({
+      email: 'manual-retry@example.test',
+      password: 'Qa-Test-2026!',
+      emailVerifiedAt: DateTime.utc(),
+    })
+    const travelDate = futureDate()
+    const input = {
+      origin: 'Wrocław Główny',
+      originStationId: 1,
+      destination: 'Olsztyn Główny',
+      destinationStationId: 4,
+      travelDate,
+      departureTime: '14:54',
+      onlyDirect: false,
+    }
+    const [connection] = await new ConnectionSearchService().search(input)
+    const watch = await PriceWatch.create({
+      userId: user.id,
+      origin: input.origin,
+      originStationId: input.originStationId,
+      destination: input.destination,
+      destinationStationId: input.destinationStationId,
+      travelDate: DateTime.fromISO(travelDate),
+      departureTime: connection.departure,
+      arrivalTime: connection.arrival,
+      arrivalDate: DateTime.fromISO(connection.arrivalDate),
+      trainName: connection.trains,
+      connectionUuid: 'previous-uuid',
+      baselinePriceCents: connection.priceCents,
+      lastPriceCents: connection.priceCents,
+      notificationChannel: 'email',
+      notificationDestination: user.email,
+      status: 'connection_missing',
+      connectionMissCount: env.get('ALERT_CONNECTION_MISSING_THRESHOLD'),
+      nextCheckAt: null,
+    })
+    const previousObservation = await PriceObservation.create({
+      priceWatchId: watch.id,
+      priceCents: connection.priceCents!,
+      observedAt: DateTime.utc().minus({ days: 1 }),
+    })
+    const paused = await PriceWatch.create({
+      userId: user.id,
+      origin: input.origin,
+      destination: input.destination,
+      travelDate: DateTime.fromISO(travelDate),
+      departureTime: '13:00',
+      notificationDestination: user.email,
+      status: 'paused',
+    })
+
+    const originalSearch = ConnectionSearchService.prototype.searchForWatch
+    const previousAlerts = env.get('ALERTS_ENABLED')
+    const previousEnv = process.env.ALERTS_ENABLED
+    env.set('ALERTS_ENABLED', 'true')
+
+    const checkNow = () =>
+      client
+        .post('/favorites/check')
+        .redirects(0)
+        .withCsrfToken()
+        .withSession({ authVersion: user.authVersion })
+        .loginAs(user)
+    try {
+      ConnectionSearchService.prototype.searchForWatch = async () => ({
+        connection: null,
+        resultCount: 0,
+      })
+      const automatic = await new PriceAlertService().checkAllActive()
+      assert.equal(automatic.checked, 0)
+
+      const stillMissing = await checkNow()
+      stillMissing.assertStatus(302)
+      await watch.refresh()
+      assert.equal(watch.status, 'connection_missing')
+      assert.isNull(watch.nextCheckAt)
+      assert.isNotNull(watch.lastCheckedAt)
+      assert.include(watch.lastErrorMessage!, 'Ponowne sprawdzenie')
+
+      ConnectionSearchService.prototype.searchForWatch = originalSearch
+      const found = await checkNow()
+      found.assertStatus(302)
+      await watch.refresh()
+      assert.equal(watch.status, 'active')
+      assert.equal(watch.connectionUuid, connection.uuid)
+      assert.equal(watch.connectionMissCount, 0)
+      assert.isNull(watch.lastErrorMessage)
+      assert.isNotNull(watch.nextCheckAt)
+      assert.isAbove(watch.nextCheckAt!.toMillis(), watch.lastCheckedAt!.toMillis())
+      assert.isNotNull(await PriceObservation.find(previousObservation.id))
+      await paused.refresh()
+      assert.equal(paused.status, 'paused')
+      assert.isNull(paused.lastCheckedAt)
+    } finally {
+      ConnectionSearchService.prototype.searchForWatch = originalSearch
+      env.set('ALERTS_ENABLED', previousAlerts as unknown as string)
+      if (previousEnv === undefined) delete process.env.ALERTS_ENABLED
+      else process.env.ALERTS_ENABLED = previousEnv
+    }
+  })
+
   test('keeps a watch active while ticket sales are unavailable', async ({ assert }) => {
     const user = await User.create({
       fullName: 'Konto oczekujące na sprzedaż',
