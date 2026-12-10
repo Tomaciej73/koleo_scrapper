@@ -42,7 +42,7 @@ export default class PhoneVerificationService {
     try {
       await new SmsGatewayService().send(
         phoneNumber,
-        `Koleo Watch: kod telefonu ${code}. Ważny ${validForMinutes} min. Nie podawaj kodu.`,
+        `Koleo Watch: Twój kod to ${code} (ważny ${validForMinutes} min). Nie podawaj go nikomu. Jeśli nie prosiłeś o kod, zignoruj ten SMS.`,
         randomUUID()
       )
     } catch (error) {
