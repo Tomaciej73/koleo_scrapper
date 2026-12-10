@@ -49,9 +49,6 @@ export default class PhoneController {
             : 'Wysłaliśmy kod potwierdzający na podany numer.'
           : `Poczekaj ${result.retryAfterSeconds} s przed ponowną wysyłką kodu.`
       )
-      if (result.sent) {
-        await this.notifySecurityChange(user, 'phone_change_requested', request, logger)
-      }
     } catch (error) {
       logger.error(
         { err: error, event: 'phone_verification_delivery_failed', userId: user.id },
@@ -115,11 +112,12 @@ export default class PhoneController {
       session.flash('error', 'Aktualne hasło jest nieprawidłowe.')
       return response.redirect().toRoute('account.index')
     }
-    await db.transaction(async (trx) => {
+    const removedPhone = await db.transaction(async (trx) => {
       const current = await User.query({ client: trx })
         .where('id', user.id)
         .forUpdate()
         .firstOrFail()
+      const hadPhone = current.phoneNumber !== null
       current.phoneNumber = null
       current.phoneVerifiedAt = null
       await current.save()
@@ -138,9 +136,15 @@ export default class PhoneController {
         .where('channel', 'sms')
         .whereIn('status', ['pending', 'retry'])
         .update({ status: 'cancelled', last_error: 'Numer telefonu został usunięty.' })
+      return hadPhone
     })
-    logger.info({ event: 'phone_removed', userId: user.id }, 'Usunięto potwierdzony numer telefonu')
-    await this.notifySecurityChange(user, 'phone_removed', request, logger)
+    if (removedPhone) {
+      logger.info(
+        { event: 'phone_removed', userId: user.id },
+        'Usunięto potwierdzony numer telefonu'
+      )
+      await this.notifySecurityChange(user, 'phone_removed', request, logger)
+    }
     session.flash('success', 'Numer telefonu usunięto. Obserwacje przestawiono na e-mail.')
     return response.redirect().toRoute('account.index')
   }
