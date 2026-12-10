@@ -15,7 +15,7 @@ export interface NotificationResult {
 
 export type PriceAlertReason = 'price_change' | 'target_reached' | 'exchange_rate_target_reached'
 export type AccountSecurityAction =
-  'phone_change_requested' | 'phone_changed' | 'phone_removed' | 'email_changed' | 'account_deleted'
+  'phone_changed' | 'phone_removed' | 'email_changed' | 'account_deleted'
 
 export default class NotificationService {
   async sendAccountSecurityNotice(
@@ -26,7 +26,6 @@ export default class NotificationService {
     if (!(env.get('MAIL_ENABLED') ?? false))
       return { delivered: false, reason: 'Powiadomienia e-mail są wyłączone.' }
     const messageText = {
-      phone_change_requested: 'Rozpoczęto dodanie lub zmianę numeru telefonu do alertów SMS.',
       phone_changed: 'Potwierdzono nowy numer telefonu do alertów SMS.',
       phone_removed: 'Usunięto numer telefonu do alertów SMS.',
       email_changed: 'Potwierdzono zmianę adresu e-mail konta.',

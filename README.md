@@ -317,9 +317,11 @@ automatycznie escapowane przez Edge.
 
 Adres e-mail alertu pochodzi wyłącznie z konta użytkownika, nie z formularza.
 W ustawieniach konta można dodać polski numer telefonu i potwierdzić go kodem
-SMS. Dopiero wtedy przy danej obserwacji dostępny jest wybór: e-mail, SMS lub
-oba kanały. Usunięcie numeru przestawia obserwacje SMS na e-mail i anuluje
-oczekujące SMS-y. WhatsApp nie jest obsługiwany.
+SMS. E-mail bezpieczeństwa przychodzi po potwierdzeniu nowego numeru lub
+faktycznym usunięciu zapisanego numeru. Po potwierdzeniu numeru przy danej
+obserwacji można wybrać e-mail, SMS lub oba kanały. Usunięcie numeru
+przestawia obserwacje SMS na e-mail i anuluje oczekujące SMS-y. WhatsApp nie
+jest obsługiwany.
 
 ### Konfiguracja SMS
 
