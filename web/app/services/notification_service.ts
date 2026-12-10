@@ -37,6 +37,7 @@ export default class NotificationService {
         message
           .to(recipient)
           .subject('Zmiana danych konta - Koleo Watch')
+          .encoding('base64')
           .text(
             `${messageText}\n${this.securityContextText(securityContext)}\nJeśli to nie Ty, niezwłocznie zmień hasło do konta lub skontaktuj się z administratorem.`
           )
@@ -70,6 +71,7 @@ export default class NotificationService {
         message
           .to(recipient)
           .subject('Zmiana zabezpieczeń konta - Koleo Watch')
+          .encoding('base64')
           .text(
             `${messageText}\n${this.securityContextText(securityContext)}\nJeśli to nie Ty, niezwłocznie zmień hasło do konta.`
           )
@@ -96,6 +98,7 @@ export default class NotificationService {
         message
           .to(recipient)
           .subject('Kod potwierdzający logowanie - Koleo Watch')
+          .encoding('base64')
           .text(
             `Kod potwierdzający logowanie: ${code}\nWażność: ${validForMinutes} min.\nJeśli to nie Ty, nie podawaj kodu i zmień hasło.`
           )
@@ -119,6 +122,7 @@ export default class NotificationService {
         message
           .to(recipient)
           .subject('Nowe logowanie do konta - Koleo Watch')
+          .encoding('base64')
           .text(
             `Wykryto logowanie z nowej przeglądarki.\n${this.securityContextText(securityContext)}\nJeśli to nie Ty, otwórz ${revokeUrl} i unieważnij tę sesję. Link jest ważny przez ${validForMinutes} min. Następnie zmień hasło.\nJeśli to Ty, nic nie musisz robić.`
           )
@@ -147,6 +151,7 @@ export default class NotificationService {
       mail.send((message) => {
         message
           .to(recipient)
+          .encoding('base64')
           .subject(
             purpose === 'email_change'
               ? 'Kod potwierdzający zmianę adresu - Koleo Watch'
@@ -184,6 +189,7 @@ export default class NotificationService {
         message
           .to(recipient)
           .subject('Żądanie zmiany adresu e-mail - Koleo Watch')
+          .encoding('base64')
           .text(
             [
               'Otrzymaliśmy żądanie zmiany adresu e-mail Twojego konta Koleo Watch.',
@@ -216,6 +222,7 @@ export default class NotificationService {
         message
           .to(recipient)
           .subject('Reset hasła - Koleo Watch')
+          .encoding('base64')
           .text(
             [
               'Otrzymaliśmy prośbę o zmianę hasła w Koleo Watch.',
@@ -246,6 +253,7 @@ export default class NotificationService {
         message
           .to(recipient)
           .subject('Hasło zostało zmienione - Koleo Watch')
+          .encoding('base64')
           .text(
             [
               'Hasło do Twojego konta Koleo Watch zostało zmienione.',
@@ -363,6 +371,7 @@ export default class NotificationService {
           .to(recipient)
           .messageId(`<${alert.deliveryId}@${messageIdDomain}>`)
           .subject(alert.subject)
+          .encoding('base64')
           .text(`${alert.body}\n\nMonitorowane połączenia: ${watchesUrl}`)
           .htmlView('emails/price_alert', {
             alertTitle: alert.subject,

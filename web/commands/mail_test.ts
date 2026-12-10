@@ -27,8 +27,9 @@ export default class MailTest extends BaseCommand {
     await mail.send((message) => {
       message
         .to(this.recipient)
-        .subject('Test SMTP - Koleo Watch')
-        .text('Konfiguracja SMTP Koleo Watch działa poprawnie.')
+        .subject('Test polskich znaków - Koleo Watch')
+        .encoding('base64')
+        .text('Konfiguracja SMTP Koleo Watch działa poprawnie.\n\nZażółć gęślą jaźń.')
         .htmlView('emails/smtp_test')
     })
 

@@ -28,7 +28,8 @@ export default class PhoneVerificationService {
       .toString()
       .padStart(length, '0')
     const codeHash = await hash.make(code)
-    const expiresAt = now.plus({ minutes: env.get('SMS_VERIFICATION_TTL_MINUTES') ?? 10 })
+    const validForMinutes = env.get('SMS_VERIFICATION_TTL_MINUTES') ?? 10
+    const expiresAt = now.plus({ minutes: validForMinutes })
     await db.from('phone_verifications').where('user_id', user.id).delete()
     await db.table('phone_verifications').insert({
       user_id: user.id,
@@ -41,7 +42,7 @@ export default class PhoneVerificationService {
     try {
       await new SmsGatewayService().send(
         phoneNumber,
-        `Koleo Watch: kod potwierdzenia numeru ${code}. Wazny ${env.get('SMS_VERIFICATION_TTL_MINUTES') ?? 10} min. Jesli nie prosiles o kod, zignoruj SMS.`,
+        `Koleo Watch: kod telefonu ${code}. Ważny ${validForMinutes} min. Nie podawaj kodu.`,
         randomUUID()
       )
     } catch (error) {

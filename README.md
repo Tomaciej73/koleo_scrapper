@@ -306,7 +306,9 @@ npm run mail:test -- odbiorca@example.com
 ```
 
 Wiadomości aktywacyjne, reset hasła, potwierdzenie zmiany hasła, alerty cenowe
-i test SMTP są wysyłane jednocześnie jako `text/plain` i `text/html`. Szablony
+i test SMTP są wysyłane jednocześnie jako `text/plain` i `text/html`. Obie
+wersje zawierają tekst UTF-8 zapisany w MIME jako Base64. Wiadomość testowa
+zawiera zdanie „Zażółć gęślą jaźń”, aby sprawdzić wszystkie polskie litery. Szablony
 HTML znajdują się w `web/resources/views/emails/` i korzystają ze wspólnego
 układu z CSS zapisanym bezpośrednio w elementach. Klient pocztowy sam wybiera
 obsługiwany wariant. Nie używamy JavaScript ani zewnętrznych arkuszy CSS,
@@ -334,6 +336,13 @@ SMS_GATEWAY_MESSAGES_URL=https://api.sms-gate.app/3rdparty/v1/messages
 SMS_GATEWAY_USERNAME=<nazwa-z-bramki>
 SMS_GATEWAY_PASSWORD=<haslo-z-bramki>
 ```
+
+Przy wysyłce przez własną bramkę połączoną z SMSIK.PL nazwę nadawcy
+rejestrujesz na koncie SMSIK.PL. Po zatwierdzeniu przez dostawcę nazwa może
+pojawiać się w nagłówku SMS-a. Profil `/api/v1` używany przez bramkę pobiera
+nazwę z konta i nie przyjmuje pola `sender` dla poszczególnych wiadomości.
+SMS kodowany jako UCS-2 mieści do 70 znaków w jednej części i do 67 znaków
+na część w wiadomości wieloczęściowej. [SMSIK API](https://www.smsik.pl/sms-api) · [Cennik SMSIK](https://www.smsik.pl/cennik)
 
 Alternatywa bez telefonu to [SMSAPI](https://www.smsapi.pl/docs/). Jego aktualny
 punkt wysyłki to `https://api.smsapi.pl/sms.do`; `ssl.smsapi.pl` jest adresem

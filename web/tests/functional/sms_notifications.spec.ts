@@ -61,7 +61,10 @@ test.group('SMS notifications', (group) => {
       assert.include(String(fakeMailer.messages.sent()[0].nodeMailerMessage.text), 'Adres IP:')
       assert.equal(calls[0].body.phoneNumbers[0], '+48500600700')
       assert.include(calls[0].url, '/3rdparty/v1/messages')
-      const code = /kod potwierdzenia numeru (\d+)/.exec(calls[0].body.textMessage.text)?.[1]
+      const sms = String(calls[0].body.textMessage.text)
+      assert.include(sms, 'Ważny')
+      assert.isAtMost(sms.length, 70)
+      const code = /kod telefonu (\d+)/.exec(sms)?.[1]
       assert.isDefined(code)
       await user.refresh()
       assert.isNull(user.phoneNumber)
@@ -172,7 +175,7 @@ test.group('SMS notifications', (group) => {
     const originalSend = SmsGatewayService.prototype.send
     let code: string | undefined
     SmsGatewayService.prototype.send = async (_recipient, message) => {
-      code = /kod potwierdzenia numeru (\d+)/.exec(message)?.[1]
+      code = /kod telefonu (\d+)/.exec(message)?.[1]
     }
 
     try {
@@ -264,7 +267,7 @@ test.group('SMS notifications', (group) => {
     const originalSend = SmsGatewayService.prototype.send
     let code: string | undefined
     SmsGatewayService.prototype.send = async (_recipient, message) => {
-      code = /kod potwierdzenia numeru (\d+)/.exec(message)?.[1]
+      code = /kod telefonu (\d+)/.exec(message)?.[1]
     }
 
     const requestCode = () =>
@@ -341,10 +344,15 @@ test.group('SMS notifications', (group) => {
       const result = await outbox.processPending(user.id)
       assert.deepEqual(result, { delivered: 2, errors: 0 })
       assert.lengthOf(fakeMailer.messages.sent(), 1)
+      const email = fakeMailer.messages.sent()[0].nodeMailerMessage
+      assert.equal(email.encoding, 'base64')
+      assert.include(String(email.subject), 'Cena spadła: Wrocław Główny')
+      assert.include(String(email.text), 'Cena połączenia Wrocław Główny')
+      assert.include(String(email.html), 'Cena połączenia Wrocław Główny')
       assert.lengthOf(calls, 1)
       assert.equal(calls[0].body.phoneNumbers[0], user.phoneNumber)
       assert.equal(calls[0].body.id, queued[1].deliveryId)
-      assert.include(calls[0].body.textMessage.text, 'Cena')
+      assert.include(calls[0].body.textMessage.text, 'Cena połączenia Wrocław Główny')
       const sentAlerts = await AlertOutbox.query().where('priceWatchId', watch.id)
       assert.deepEqual(
         sentAlerts.map((alert) => alert.status),
