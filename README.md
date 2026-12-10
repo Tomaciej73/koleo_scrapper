@@ -541,10 +541,26 @@ wydania. Po uzupełnieniu danych uruchom zwykłe `docker compose --env-file
 config`, bo zawiera klucz MaxMind. Bez `COMPOSE_FILE` nakładka nie działa i nie
 zmienia dotychczasowych kontenerów.
 
-Jeśli e-mail nadal pokazuje „Niedostępna”, sprawdź odczyt MMDB w kontenerze
-`web` i adres IP pokazany w wiadomości. Adres z sieci Dockera oznacza, że
-Nginx nie jest rozpoznany jako zaufany proxy. Wtedy ustaw w `TRUSTED_PROXIES`
-wyłącznie zweryfikowany adres bramy, nie szeroki zakres ani cały Internet.
+Jeśli e-mail pokazuje adres bramy Dockera, sprawdź przekazywanie IP w Nginx
+i listę `TRUSTED_PROXIES` według sekcji poniżej. GeoLite2 City wyszukuje
+lokalizację adresu widocznego przez aplikację. Dla publicznego IP baza może
+zwrócić sam kraj lub kraj i miasto.
+
+Odczyt bazy i wynik dla konkretnego publicznego IP sprawdzisz w kontenerze
+`web`. W poleceniu użyj adresu z sieci, z której loguje się użytkownik.
+
+```sh
+docker compose --env-file .env_conf exec -T web node --input-type=module - 'PUBLICZNY_ADRES_IP' <<'JS'
+import env from './start/env.js'
+import { Reader } from '@maxmind/geoip2-node'
+
+const file = env.get('GEOIP_CITY_DB_PATH')?.trim()
+if (!file) throw new Error('Ustaw GEOIP_CITY_DB_PATH w .env_conf.')
+const reader = await Reader.open(file)
+const { country, city } = reader.city(process.argv[2])
+console.log(country?.isoCode ?? 'Brak kraju', city?.names?.en ?? 'Brak miasta')
+JS
+```
 
 W ustawieniach konta można opcjonalnie włączyć TOTP (Google Authenticator lub
 inna aplikacja zgodna z RFC 6238). Po włączeniu kod TOTP jest wymagany przy
@@ -636,10 +652,18 @@ Adonis ufa nagłówkom `X-Forwarded-*` wyłącznie od adresów wymienionych w
 Compose wiąże port aplikacji z `PUBLISHED_HOST=127.0.0.1`, dlatego ruch z
 Internetu musi przejść przez Nginx.
 Przy Nginx na hoście i WWW w Dockerze połączenie do kontenera może pochodzić
-z adresu bramy sieci Docker, a nie z `loopback`. Wtedy dopisz **dokładny adres
-tej bramy** do `TRUSTED_PROXIES` na serwerze; inaczej e-maile bezpieczeństwa
-pokażą adres wewnętrzny zamiast IP klienta. Nie ufaj całemu Internetowi ani
-nagłówkom klienta bez zaufanego reverse proxy.
+z adresu bramy sieci Docker. Na VPS odczytaj adres bramy sieci usługi `web`.
+
+```sh
+web_container=$(docker compose --env-file .env_conf ps -q web)
+docker inspect --format '{{range $name, $network := .NetworkSettings.Networks}}{{println $name $network.Gateway}}{{end}}' "$web_container"
+```
+
+Jeśli adres bramy zgadza się z adresem pokazanym w mailu, dopisz dokładnie tę
+bramę do `TRUSTED_PROXIES` w `.env_conf`. Dla bramy `172.18.0.1` ustaw
+`TRUSTED_PROXIES=loopback,172.18.0.1`. Odtwórz kontenery `web` i `worker`,
+żeby wczytać konfigurację. Ustaw `X-Forwarded-For` w Nginx według przykładu
+poniżej i po sprawdzeniu składni przeładuj Nginx.
 
 Minimalna konfiguracja Nginx (podmień nazwę hosta i ścieżki certyfikatów):
 
@@ -666,7 +690,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Port $server_port;
