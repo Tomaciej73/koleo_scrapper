@@ -66,8 +66,9 @@ export default class EmailVerificationService {
     const pendingEmail = options.pendingEmail ?? user.pendingEmail
     const destination = pendingEmail ?? user.email
     const codeHash = pendingEmail
-      ? emailChangeHashPrefix + (await hash.make(JSON.stringify([destination, code])))
-      : await hash.make(code)
+      ? emailChangeHashPrefix +
+        (await hash.use('verification').make(JSON.stringify([destination, code])))
+      : await hash.use('verification').make(code)
     const client = db.connection()
     const dateFormat = client.dialect.dateTimeFormat
     const issuedAt = DateTime.now()
@@ -150,11 +151,13 @@ export default class EmailVerificationService {
     }
 
     const valid = pendingEmail
-      ? await hash.verify(
-          emailVerificationCodeHash.slice(emailChangeHashPrefix.length),
-          JSON.stringify([pendingEmail, code])
-        )
-      : await hash.verify(emailVerificationCodeHash, code)
+      ? await hash
+          .use('verification')
+          .verify(
+            emailVerificationCodeHash.slice(emailChangeHashPrefix.length),
+            JSON.stringify([pendingEmail, code])
+          )
+      : await hash.use('verification').verify(emailVerificationCodeHash, code)
     const claim = (client: QueryClientContract, now: string) =>
       this.currentChallenge(client, user)
         .where('email_verification_expires_at', '>', now)

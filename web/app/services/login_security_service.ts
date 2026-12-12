@@ -95,7 +95,7 @@ export default class LoginSecurityService {
         session_hash: sessionHash,
         auth_version: user.authVersion,
         method,
-        code_hash: code ? await hash.make(code) : null,
+        code_hash: code ? await hash.use('verification').make(code) : null,
         attempts: 0,
         expires_at: expiresAt.toSQL(),
         sent_at: null,
@@ -161,7 +161,7 @@ export default class LoginSecurityService {
     }
     let valid = false
     if (challenge.method === 'email' && challenge.code_hash) {
-      valid = await hash.verify(challenge.code_hash, code)
+      valid = await hash.use('verification').verify(challenge.code_hash, code)
     } else if (challenge.method === 'totp') {
       const { default: TotpService } = await import('#services/totp_service')
       const totp = new TotpService()
@@ -200,7 +200,7 @@ export default class LoginSecurityService {
       .from('login_challenges')
       .where('id', challenge.id)
       .update({
-        code_hash: await hash.make(code),
+        code_hash: await hash.use('verification').make(code),
         attempts: 0,
         expires_at: DateTime.utc()
           .plus({ minutes: env.get('LOGIN_CHALLENGE_TTL_MINUTES') })

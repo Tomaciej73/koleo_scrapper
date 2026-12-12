@@ -202,6 +202,7 @@ export default await Env.create(new URL('../', import.meta.url), {
   FULL_NAME_MAX_LENGTH: Env.schema.number(),
   PASSWORD_MIN_LENGTH: Env.schema.number(),
   PASSWORD_MAX_LENGTH: Env.schema.number(),
+  PASSWORD_SCRYPT_PARALLELIZATION: Env.schema.number.optional(),
   PASSWORD_RESET_TOKEN_TTL_MINUTES: Env.schema.number(),
   PASSWORD_RESET_MIN_RESPONSE_MS: Env.schema.number(),
   PASSWORD_RESET_RESPONSE_JITTER_MS: Env.schema.number(),

@@ -27,7 +27,7 @@ export default class PhoneVerificationService {
     const code = randomInt(0, 10 ** length)
       .toString()
       .padStart(length, '0')
-    const codeHash = await hash.make(code)
+    const codeHash = await hash.use('verification').make(code)
     const validForMinutes = env.get('SMS_VERIFICATION_TTL_MINUTES') ?? 10
     const expiresAt = now.plus({ minutes: validForMinutes })
     await db.from('phone_verifications').where('user_id', user.id).delete()
@@ -74,7 +74,7 @@ export default class PhoneVerificationService {
         return 'expired'
       const maxAttempts = env.get('SMS_VERIFICATION_MAX_ATTEMPTS') ?? 5
       if (pending.attempts >= maxAttempts) return 'locked'
-      if (!(await hash.verify(pending.code_hash, code))) {
+      if (!(await hash.use('verification').verify(pending.code_hash, code))) {
         await trx
           .from('phone_verifications')
           .where('user_id', user.id)
