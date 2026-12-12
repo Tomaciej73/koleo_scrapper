@@ -51,7 +51,7 @@ export default class SignupVerificationService {
     const codeLength = emailVerificationCodeLength()
     const validForMinutes = Math.max(1, env.get('EMAIL_VERIFICATION_CODE_TTL_MINUTES') ?? 10)
     const code = String(randomInt(10 ** codeLength)).padStart(codeLength, '0')
-    const codeHash = await hash.make(code)
+    const codeHash = await hash.use('verification').make(code)
     const now = Date.now()
     const id = previous?.id ?? randomUUID()
     const record = {
@@ -117,7 +117,7 @@ export default class SignupVerificationService {
     const maxAttempts = Math.max(1, env.get('EMAIL_VERIFICATION_MAX_ATTEMPTS') ?? 5)
     if (verification.attempts >= maxAttempts) return { status: 'locked' } as const
 
-    if (!(await hash.verify(verification.code_hash, code))) {
+    if (!(await hash.use('verification').verify(verification.code_hash, code))) {
       await db
         .from('signup_verifications')
         .where('id', verification.id)
