@@ -206,7 +206,10 @@ export default await Env.create(new URL('../', import.meta.url), {
   PASSWORD_RESET_TOKEN_TTL_MINUTES: Env.schema.number(),
   PASSWORD_RESET_MIN_RESPONSE_MS: Env.schema.number(),
   PASSWORD_RESET_RESPONSE_JITTER_MS: Env.schema.number(),
-  TICKET_SALES_MAX_ADVANCE_DAYS: Env.schema.number(),
+  TICKET_SALES_MAX_ADVANCE_DAYS: Env.schema.number.optional(),
+  KOLEO_TICKET_SALES_MAX_ADVANCE_DAYS: Env.schema.number.optional(),
+  CD_TICKET_SALES_MAX_ADVANCE_DAYS: Env.schema.number.optional(),
+  FLIXBUS_TICKET_SALES_MAX_ADVANCE_DAYS: Env.schema.number.optional(),
   KOLEO_CIRCUIT_BREAKER_FAILURE_THRESHOLD: Env.schema.number(),
   KOLEO_CIRCUIT_BREAKER_OPEN_SECONDS: Env.schema.number(),
 

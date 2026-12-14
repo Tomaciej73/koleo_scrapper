@@ -2,6 +2,7 @@ import ConnectionSearchService, {
   ConnectionSearchError,
   resolvePriceProvider,
   type ConnectionSearchInput,
+  type PriceProviderName,
 } from '#services/connection_search_service'
 import JourneyValidationService, {
   JourneyValidationError,
@@ -15,6 +16,7 @@ import SecurityEventService from '#services/security_event_service'
 import NbpExchangeRateService from '#services/nbp_exchange_rate_service'
 import SmsGatewayService from '#services/sms_gateway_service'
 import FlixBusService from '#services/flixbus_service'
+import { journeyDateLimit } from '#services/journey_date_limit'
 
 export default class SearchController {
   async index({ view, auth }: HttpContext) {
@@ -22,11 +24,7 @@ export default class SearchController {
       smsEnabled: SmsGatewayService.configured(),
       phoneVerified: Boolean(auth.user?.phoneNumber && auth.user?.phoneVerifiedAt),
       czkRate: null,
-      defaultDate: this.defaultDate(),
-      providerMode: env.get('PRICE_PROVIDER') ?? 'demo',
-      koleoEnabled: (env.get('PRICE_PROVIDER') ?? 'demo') === 'koleo',
-      cdEnabled: env.get('CD_ENABLED') ?? false,
-      flixBusEnabled: FlixBusService.configured(),
+      ...this.journeyDateFields(),
       alertsEnabled: env.get('ALERTS_ENABLED') ?? false,
       stationSearchMinLength: env.get('STATION_SEARCH_MIN_LENGTH') ?? 2,
       defaultCheckInterval: env.get('ALERT_CHECK_INTERVAL_MINUTES') ?? 15,
@@ -55,11 +53,7 @@ export default class SearchController {
         smsEnabled: SmsGatewayService.configured(),
         phoneVerified: Boolean(auth.user?.phoneNumber && auth.user?.phoneVerifiedAt),
         czkRate: null,
-        defaultDate: this.defaultDate(),
-        providerMode: env.get('PRICE_PROVIDER') ?? 'demo',
-        koleoEnabled: (env.get('PRICE_PROVIDER') ?? 'demo') === 'koleo',
-        cdEnabled: env.get('CD_ENABLED') ?? false,
-        flixBusEnabled: FlixBusService.configured(),
+        ...this.journeyDateFields(),
         alertsEnabled: env.get('ALERTS_ENABLED') ?? false,
         stationSearchMinLength: env.get('STATION_SEARCH_MIN_LENGTH') ?? 2,
         defaultCheckInterval: env.get('ALERT_CHECK_INTERVAL_MINUTES') ?? 15,
@@ -133,11 +127,7 @@ export default class SearchController {
       return view.render('pages/dashboard', {
         smsEnabled: SmsGatewayService.configured(),
         phoneVerified: Boolean(auth.user?.phoneNumber && auth.user?.phoneVerifiedAt),
-        defaultDate: this.defaultDate(),
-        providerMode: service.provider,
-        koleoEnabled: (env.get('PRICE_PROVIDER') ?? 'demo') === 'koleo',
-        cdEnabled: env.get('CD_ENABLED') ?? false,
-        flixBusEnabled: FlixBusService.configured(),
+        ...this.journeyDateFields(provider),
         alertsEnabled: env.get('ALERTS_ENABLED') ?? false,
         stationSearchMinLength: env.get('STATION_SEARCH_MIN_LENGTH') ?? 2,
         defaultCheckInterval: env.get('ALERT_CHECK_INTERVAL_MINUTES') ?? 15,
@@ -185,11 +175,7 @@ export default class SearchController {
         smsEnabled: SmsGatewayService.configured(),
         phoneVerified: Boolean(auth.user?.phoneNumber && auth.user?.phoneVerifiedAt),
         czkRate: null,
-        defaultDate: this.defaultDate(),
-        providerMode: service.provider,
-        koleoEnabled: (env.get('PRICE_PROVIDER') ?? 'demo') === 'koleo',
-        cdEnabled: env.get('CD_ENABLED') ?? false,
-        flixBusEnabled: FlixBusService.configured(),
+        ...this.journeyDateFields(provider),
         alertsEnabled: env.get('ALERTS_ENABLED') ?? false,
         stationSearchMinLength: env.get('STATION_SEARCH_MIN_LENGTH') ?? 2,
         defaultCheckInterval: env.get('ALERT_CHECK_INTERVAL_MINUTES') ?? 15,
@@ -201,10 +187,27 @@ export default class SearchController {
     }
   }
 
-  private defaultDate() {
-    return DateTime.now()
-      .setZone(env.get('APP_TIMEZONE') ?? 'Europe/Warsaw')
-      .plus({ days: 1 })
-      .toISODate()
+  private journeyDateFields(provider?: PriceProviderName) {
+    const today = DateTime.now().setZone(env.get('APP_TIMEZONE')).startOf('day')
+    const defaultProvider = env.get('PRICE_PROVIDER') ?? 'demo'
+    const providers: PriceProviderName[] = [defaultProvider]
+    const cdEnabled = env.get('CD_ENABLED') ?? false
+    if (cdEnabled) providers.push('cd')
+    if (FlixBusService.configured()) providers.push('flixbus')
+
+    const dateLimits = providers.map((source) => {
+      const { latestDate, ...limit } = journeyDateLimit(source, today)
+      return { ...limit, maxDate: latestDate?.toISODate() ?? '' }
+    })
+    const selectedDateLimit =
+      dateLimits.find((limit) => limit.provider === provider) ?? dateLimits[0]
+    return {
+      dateLimits,
+      selectedDateLimit,
+      providerMode: selectedDateLimit.provider,
+      cdEnabled,
+      minDate: today.toISODate(),
+      defaultDate: today.plus({ days: 1 }).toISODate(),
+    }
   }
 }

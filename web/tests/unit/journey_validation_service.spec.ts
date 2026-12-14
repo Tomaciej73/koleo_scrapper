@@ -1,6 +1,8 @@
 import JourneyValidationService, {
   JourneyValidationError,
 } from '#services/journey_validation_service'
+import StationSearchService from '#services/station_search_service'
+import env from '#start/env'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 
@@ -45,7 +47,10 @@ test.group('Journey validation service', () => {
       () =>
         new JourneyValidationService().validate({
           ...validInput(),
-          travelDate: DateTime.now().plus({ days: 91 }).toISODate()!,
+          travelDate: DateTime.now()
+            .setZone(env.get('APP_TIMEZONE'))
+            .plus({ days: env.get('TICKET_SALES_MAX_ADVANCE_DAYS')! + 1 })
+            .toISODate()!,
         }),
       /maksymalnie/
     )
@@ -60,5 +65,57 @@ test.group('Journey validation service', () => {
         }),
       /listy podpowiedzi/
     )
+  })
+
+  test('applies the railway provider limit inclusively before looking up stations', async ({
+    assert,
+  }) => {
+    const originalSearch = StationSearchService.prototype.search
+    const originalMode = env.get('PRICE_PROVIDER')
+    const selection = validInput()
+    const today = DateTime.now().setZone(env.get('APP_TIMEZONE')).startOf('day')
+    let queries = 0
+    StationSearchService.prototype.search = async (name) => {
+      queries += 1
+      return [
+        {
+          id:
+            name === selection.origin ? selection.originStationId : selection.destinationStationId,
+          name,
+          slug: null,
+        },
+      ]
+    }
+
+    try {
+      env.set('PRICE_PROVIDER', 'koleo')
+      const service = new JourneyValidationService()
+      for (const [provider, days, label] of [
+        ['koleo', 30, 'KOLEO'],
+        ['cd', 180, 'ČD'],
+      ] as const) {
+        await service.validate({
+          ...selection,
+          provider,
+          travelDate: today.plus({ days }).toISODate()!,
+        })
+        const previousQueries = queries
+        await assert.rejects(
+          () =>
+            service.validate({
+              ...selection,
+              provider,
+              travelDate: today.plus({ days: days + 1 }).toISODate()!,
+            }),
+          new RegExp(`${label} można wyszukiwać maksymalnie ${days} dni`)
+        )
+        assert.equal(queries, previousQueries)
+      }
+      assert.equal(queries, 4)
+    } finally {
+      StationSearchService.prototype.search = originalSearch
+      env.set('PRICE_PROVIDER', originalMode)
+      if (originalMode === undefined) delete process.env.PRICE_PROVIDER
+    }
   })
 })

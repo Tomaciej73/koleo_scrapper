@@ -1,8 +1,13 @@
 import StationSearchService from '#services/station_search_service'
 import env from '#start/env'
 import { DateTime } from 'luxon'
-import type { JourneyStationId, PriceProviderName } from '#services/connection_search_service'
+import {
+  resolvePriceProvider,
+  type JourneyStationId,
+  type PriceProviderName,
+} from '#services/connection_search_service'
 import { flixBusStationIdPattern } from '#services/flixbus_service'
+import { journeyDateLimit } from '#services/journey_date_limit'
 
 export interface JourneySelection {
   provider?: PriceProviderName
@@ -30,17 +35,18 @@ export default class JourneyValidationService {
     }
 
     const today = now.startOf('day')
-    const salesEnd = today.plus({ days: env.get('TICKET_SALES_MAX_ADVANCE_DAYS') })
     if (travelDate < today) {
       throw new JourneyValidationError('Data podróży nie może być w przeszłości.')
     }
-    if (travelDate > salesEnd) {
+    const provider = resolvePriceProvider(input.provider)
+    const dateLimit = journeyDateLimit(provider, today)
+    if (dateLimit.latestDate && travelDate > dateLimit.latestDate) {
       throw new JourneyValidationError(
-        `Bilety można wyszukiwać maksymalnie ${env.get('TICKET_SALES_MAX_ADVANCE_DAYS')} dni naprzód.`
+        `${dateLimit.hint} Wybierz datę do ${dateLimit.latestDate.toFormat('dd.MM.yyyy')} włącznie.`
       )
     }
 
-    if (input.departureTime !== undefined && input.provider !== 'flixbus') {
+    if (input.departureTime !== undefined && provider !== 'flixbus') {
       const departure = DateTime.fromFormat(
         `${input.travelDate} ${input.departureTime}`,
         'yyyy-MM-dd HH:mm',
@@ -64,9 +70,9 @@ export default class JourneyValidationService {
       throw new JourneyValidationError('Stacje początkowa i końcowa muszą być różne.')
     }
 
-    const stations = new StationSearchService(input.provider)
+    const stations = new StationSearchService(provider)
     if (
-      input.provider === 'flixbus' &&
+      provider === 'flixbus' &&
       [input.originStationId, input.destinationStationId].some(
         (id) => typeof id !== 'string' || !flixBusStationIdPattern.test(id)
       )

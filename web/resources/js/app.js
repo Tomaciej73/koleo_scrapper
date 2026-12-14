@@ -83,8 +83,24 @@ Alpine.data('journeySearch', function () {
   return {
     submitting: false,
 
+    init() {
+      this.updateDateLimit()
+    },
+
     sourceChanged() {
+      this.updateDateLimit()
       window.dispatchEvent(new Event('journey-source-changed'))
+    },
+
+    updateDateLimit() {
+      const option = this.$refs.provider.selectedOptions[0]
+      const dateInput = this.$refs.travelDate
+      if (option.dataset.maxDate) {
+        dateInput.max = option.dataset.maxDate
+      } else {
+        dateInput.removeAttribute('max')
+      }
+      this.$refs.dateHint.textContent = option.dataset.dateHint
     },
 
     stationValue(fieldName) {

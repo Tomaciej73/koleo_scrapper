@@ -22,7 +22,8 @@ test.group('FlixBus watches', (group) => {
       password: 'Allowed-Test-Password-27!',
       emailVerifiedAt: DateTime.utc(),
     })
-    const date = DateTime.utc().plus({ days: 2 }).toISODate()!
+    // A published trip can be available past the former shared 90-day limit.
+    const date = DateTime.now().setZone(env.get('APP_TIMEZONE')).plus({ days: 120 }).toISODate()!
     const origin = 'Brno (Grand Hotel)'
     const destination = 'Wrocław, Dworzec Autobusowy'
     const originCity = '423dba3a-baa4-439b-9121-08d4f05075a4'
@@ -134,6 +135,7 @@ test.group('FlixBus watches', (group) => {
         .loginAs(user)
       page.assertStatus(200)
       page.assertTextIncludes('FlixBus · PLN')
+      page.assertTextIncludes('Dostępne daty zależą od trasy i opublikowanego rozkładu.')
       page.assertTextIncludes('108,68')
       page.assertTextIncludes('W tym opłata 5,69')
 
