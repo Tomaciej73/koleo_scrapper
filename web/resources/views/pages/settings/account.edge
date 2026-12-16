@@ -144,15 +144,27 @@
         @end
       @end
       @if(smsEnabled)
-        @if(user.phoneNumber && user.phoneVerifiedAt)
-          <details class="account-action" id="change-phone">
+        @if(pendingPhone || (user.phoneNumber && user.phoneVerifiedAt))
+          <details
+            class="account-action"
+            id="change-phone"
+            {{
+              html.attrs({
+                open:
+                  old('accountAction') === 'phone' ||
+                  flashMessages.get('accountAction') === 'phone',
+              })
+            }}
+          >
             <summary class="btn btn--secondary">
               @svg('lucide:refresh-cw', { width: 16, height: 16 })
-              Zmień numer telefonu
+              {{ pendingPhone ? 'Ponów SMS lub zmień numer' : 'Zmień numer telefonu' }}
             </summary>
-            <p>
-              Wpisz nowy numer. Dotychczasowy pozostanie aktywny, aż potwierdzisz nowy kodem SMS.
-            </p>
+            @if(pendingPhone)
+              <p>Wpisz numer ponownie, aby dostać nowy kod. Możesz też podać inny numer.</p>
+            @else
+              <p>Wpisz nowy numer. Dotychczasowy pozostanie aktywny, aż potwierdzisz nowy kodem SMS.</p>
+            @end
             @include('partials/phone_request_form')
           </details>
         @else

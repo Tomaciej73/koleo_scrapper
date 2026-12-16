@@ -99,6 +99,15 @@ export default class PhoneVerificationService {
   }
 
   async pending(userId: number) {
-    return db.from('phone_verifications').where('user_id', userId).first()
+    const pending = await db.from('phone_verifications').where('user_id', userId).first()
+    const maxAttempts = env.get('SMS_VERIFICATION_MAX_ATTEMPTS') ?? 5
+    if (
+      !pending ||
+      DateTime.fromSQL(pending.expires_at, { zone: 'utc' }) <= DateTime.utc() ||
+      pending.attempts >= maxAttempts
+    ) {
+      return null
+    }
+    return pending
   }
 }

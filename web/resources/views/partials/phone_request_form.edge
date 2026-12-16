@@ -5,6 +5,7 @@
   'x-data': 'submittingForm',
   'x-on:submit': 'handleSubmit($event)',
 })
+  <input type="hidden" name="accountAction" value="phone" />
   @field.root({ name: 'phoneNumber', id: 'smsPhoneNumber' })
     @!field.label({ text: 'Polski numer telefonu' })
     @!input.control({

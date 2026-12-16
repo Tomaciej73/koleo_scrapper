@@ -1,5 +1,7 @@
 import User from '#models/user'
+import SmsGatewayService from '#services/sms_gateway_service'
 import testUtils from '@adonisjs/core/services/test_utils'
+import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 
@@ -44,7 +46,7 @@ test.group('Phone settings', (group) => {
     )
   })
 
-  test('shows the phone entry immediately when no number is verified', async ({
+  test('shows the phone entry immediately when no number is verified or pending', async ({
     assert,
     browserContext,
     visit,
@@ -61,5 +63,61 @@ test.group('Phone settings', (group) => {
     assert.isTrue(await page.locator('#smsPhoneNumber').isVisible())
     assert.equal(await page.locator('#change-phone').count(), 0)
     assert.equal(await page.locator('#remove-phone').count(), 0)
+  })
+
+  test('shows only code entry until the user chooses to resend or the code expires', async ({
+    assert,
+    browserContext,
+    visit,
+  }) => {
+    const user = await User.create({
+      email: 'phone-pending@example.test',
+      password: 'Qa-Test-2026!',
+      emailVerifiedAt: DateTime.utc(),
+    })
+    await browserContext.loginAs(user)
+    await browserContext.setSession({ authVersion: user.authVersion })
+
+    const sentTo: string[] = []
+    const send = SmsGatewayService.prototype.send
+    SmsGatewayService.prototype.send = async (recipient) => {
+      sentTo.push(recipient)
+    }
+
+    try {
+      const page = await visit('/account')
+      const phone = page.locator('#smsPhoneNumber')
+      const password = page.locator('#smsCurrentPassword')
+      const code = page.locator('#smsVerificationCode')
+      const request = page.getByRole('button', { name: 'Wyślij kod SMS', exact: true })
+      await phone.fill('+48500600700')
+      await password.fill('Qa-Test-2026!')
+      await request.click()
+      await code.waitFor({ state: 'visible' })
+      assert.deepEqual(sentTo, ['+48500600700'])
+      await user.refresh()
+      assert.isNull(user.phoneNumber)
+      assert.isFalse(await phone.isVisible())
+      assert.isFalse(await password.isVisible())
+      assert.isFalse(await request.isVisible())
+
+      await page.getByText('Ponów SMS lub zmień numer', { exact: true }).click()
+      await phone.fill('+48500600700')
+      await password.fill('nieprawidlowe-haslo')
+      await request.click()
+      await page.getByText('Aktualne hasło jest nieprawidłowe.', { exact: true }).waitFor()
+      assert.isTrue(await phone.isVisible())
+      assert.lengthOf(sentTo, 1)
+
+      await db
+        .from('phone_verifications')
+        .where('user_id', user.id)
+        .update({ expires_at: DateTime.utc().minus({ seconds: 1 }).toSQL() })
+      await page.reload()
+      assert.isFalse(await code.isVisible())
+      assert.isTrue(await request.isVisible())
+    } finally {
+      SmsGatewayService.prototype.send = send
+    }
   })
 })

@@ -13,18 +13,21 @@ export default class PhoneController {
   async request({ auth, request, response, session, logger }: HttpContext) {
     const user = auth.getUserOrFail()
     const payload = await request.validateUsing(phoneRequestValidator)
+    const reject = (message: string) => {
+      session.flash('accountAction', 'phone')
+      session.flash('error', message)
+      return response.redirect().toRoute('account.index')
+    }
+
     const phoneNumber = SmsGatewayService.normalizePolishNumber(payload.phoneNumber)
     if (!phoneNumber) {
-      session.flash('error', 'Podaj poprawny polski numer telefonu, np. +48 500 600 700.')
-      return response.redirect().toRoute('account.index')
+      return reject('Podaj poprawny polski numer telefonu, np. +48 500 600 700.')
     }
     if (!SmsGatewayService.configured()) {
-      session.flash('error', 'Wysyłka SMS nie jest jeszcze skonfigurowana.')
-      return response.redirect().toRoute('account.index')
+      return reject('Wysyłka SMS nie jest jeszcze skonfigurowana.')
     }
     if (!(await this.credentialsValid(user, payload.currentPassword))) {
-      session.flash('error', 'Aktualne hasło jest nieprawidłowe.')
-      return response.redirect().toRoute('account.index')
+      return reject('Aktualne hasło jest nieprawidłowe.')
     }
     if (user.phoneNumber === phoneNumber && user.phoneVerifiedAt) {
       session.flash('success', 'Ten numer jest już potwierdzony.')
@@ -35,27 +38,25 @@ export default class PhoneController {
       .whereNot('id', user.id)
       .first()
     if (occupied) {
-      session.flash('error', 'Nie można użyć tego numeru telefonu.')
-      return response.redirect().toRoute('account.index')
+      return reject('Nie można użyć tego numeru telefonu.')
     }
     try {
       const result = await new PhoneVerificationService().request(user, phoneNumber)
-      const changingNumber = Boolean(user.phoneNumber && user.phoneVerifiedAt)
+      if (!result.sent) {
+        return reject(`Poczekaj ${result.retryAfterSeconds} s przed ponowną wysyłką kodu.`)
+      }
       session.flash(
-        result.sent ? 'success' : 'error',
-        result.sent
-          ? changingNumber
-            ? 'Wysłaliśmy kod na nowy numer. Dotychczasowy pozostaje aktywny do potwierdzenia zmiany.'
-            : 'Wysłaliśmy kod potwierdzający na podany numer.'
-          : `Poczekaj ${result.retryAfterSeconds} s przed ponowną wysyłką kodu.`
+        'success',
+        user.phoneNumber && user.phoneVerifiedAt
+          ? 'Wysłaliśmy kod na nowy numer. Dotychczasowy pozostaje aktywny do potwierdzenia zmiany.'
+          : 'Wysłaliśmy kod potwierdzający na podany numer.'
       )
     } catch (error) {
       logger.error(
         { err: error, event: 'phone_verification_delivery_failed', userId: user.id },
         'Nie udało się wysłać kodu potwierdzającego numer'
       )
-      session.flash(
-        'error',
+      return reject(
         error instanceof SmsApiError && error.code === 14
           ? 'Nie udało się wysłać kodu SMS: pole nadawcy nie jest akceptowane przez SMSAPI. Zgłoś problem administratorowi.'
           : 'Nie udało się wysłać kodu SMS. Spróbuj później.'
